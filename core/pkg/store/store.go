@@ -254,10 +254,11 @@ func (s *Store) Update(
 			flagSetId = setFlagSetId
 		}
 		newFlag.FlagSetId = flagSetId
-		if parsed, err := newFlag.WithParsedTargeting(); err == nil {
-			newFlag = parsed
-		} else {
-			// evaluation decodes it each time instead, and reports the error there
+		// on an error the flag keeps no decoded targeting, so evaluation decodes
+		// it each time and reports the error there
+		var err error
+		newFlag, err = newFlag.WithParsedTargeting()
+		if err != nil {
 			s.logger.Debug(fmt.Sprintf("unable to decode targeting of flag %s: %v", newFlag.Key, err))
 		}
 		newFlags[flagIdentifier{flagSetId: newFlag.FlagSetId, key: newFlag.Key}] = newFlag
