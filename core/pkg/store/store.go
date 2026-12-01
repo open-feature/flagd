@@ -338,7 +338,9 @@ func (s *Store) Update(
 		}
 
 		// Store the new version of the flag
-		s.logger.Debug(fmt.Sprintf("storing flag: %v", newFlag))
+		if s.logger.Logger.Core().Enabled(zap.DebugLevel) {
+			s.logger.Debug(fmt.Sprintf("storing flag: %v", newFlag))
+		}
 
 		err = txn.Insert(flagsTable, newFlag)
 		if err != nil {

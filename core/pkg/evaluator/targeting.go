@@ -37,7 +37,7 @@ func targetingData(log *logger.Logger, context map[string]any, properties flagdP
 		log.Debug("overwriting $flagd properties in the context")
 	}
 
-	if isJSONNative(context, 0) {
+	if isJSONNativeObject(context, 0) {
 		data := make(map[string]any, len(context)+1)
 		for key, value := range context {
 			data[key] = value
@@ -67,7 +67,7 @@ func targetingData(log *logger.Logger, context map[string]any, properties flagdP
 
 // isJSONNative reports whether value is made only of the types encoding/json
 // decodes to, with values that encode and decode back unchanged: valid UTF-8
-// strings and finite numbers.
+// strings and finite numbers. A nil slice or map is not: it encodes as null.
 func isJSONNative(value any, depth int) bool {
 	if depth > maxContextDepth {
 		return false
@@ -80,6 +80,9 @@ func isJSONNative(value any, depth int) bool {
 	case string:
 		return utf8.ValidString(v)
 	case []any:
+		if v == nil {
+			return false
+		}
 		for _, item := range v {
 			if !isJSONNative(item, depth+1) {
 				return false
@@ -87,15 +90,21 @@ func isJSONNative(value any, depth int) bool {
 		}
 		return true
 	case map[string]any:
-		for key, item := range v {
-			if !utf8.ValidString(key) || !isJSONNative(item, depth+1) {
-				return false
-			}
-		}
-		return true
+		return v != nil && isJSONNativeObject(v, depth)
 	default:
 		return false
 	}
+}
+
+// isJSONNativeObject reports whether every key and value of object is JSON
+// native. A nil object has none, as a nil context does.
+func isJSONNativeObject(object map[string]any, depth int) bool {
+	for key, item := range object {
+		if !utf8.ValidString(key) || !isJSONNative(item, depth+1) {
+			return false
+		}
+	}
+	return true
 }
 
 // targetingVariant is the variant a targeting result names, or isNull for a
@@ -153,7 +162,7 @@ func getFlagdProperties(context map[string]any) (flagdProperties, bool) {
 	if p, ok := properties.(map[string]any); ok {
 		flagKey, keyOK := p["flagKey"].(string)
 		timestamp, timestampOK := p["timestamp"].(float64)
-		if keyOK && timestampOK && timestamp == math.Trunc(timestamp) && math.Abs(timestamp) <= maxSafeInteger {
+		if keyOK && timestampOK && isInteger(timestamp) && isSafeRange(timestamp) {
 			return flagdProperties{FlagKey: flagKey, Timestamp: int64(timestamp)}, true
 		}
 	}
