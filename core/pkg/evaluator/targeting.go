@@ -144,7 +144,7 @@ func encodesAsItself(s string) bool {
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError || r == ' ' || r == ' ' {
+		if r == utf8.RuneError || r == '\u2028' || r == '\u2029' {
 			return false
 		}
 		i += size
