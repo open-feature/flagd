@@ -17,6 +17,10 @@ type Flag struct {
 	Targeting      json.RawMessage `json:"targeting,omitempty"`
 	Source         string          `json:"source"`
 	Metadata       Metadata        `json:"metadata,omitempty"`
+
+	// parsedTargeting is Targeting decoded once, shared by every copy of the
+	// flag. Evaluation only reads it.
+	parsedTargeting any
 }
 
 type Evaluators struct {
@@ -24,6 +28,27 @@ type Evaluators struct {
 }
 
 type Metadata = map[string]interface{}
+
+// WithParsedTargeting returns the flag with its targeting decoded, so
+// evaluations can apply it without decoding it each time.
+func (f Flag) WithParsedTargeting() (Flag, error) {
+	f.parsedTargeting = nil
+	if len(f.Targeting) == 0 {
+		return f, nil
+	}
+	var parsed any
+	if err := json.Unmarshal(f.Targeting, &parsed); err != nil {
+		return f, err
+	}
+	f.parsedTargeting = parsed
+	return f, nil
+}
+
+// ParsedTargeting returns the targeting WithParsedTargeting decoded, and false
+// when it was not decoded.
+func (f Flag) ParsedTargeting() (any, bool) {
+	return f.parsedTargeting, f.parsedTargeting != nil
+}
 
 func (f Flag) MarshalJSON() ([]byte, error) {
 	type flagAlias Flag
