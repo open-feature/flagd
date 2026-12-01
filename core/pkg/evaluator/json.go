@@ -21,7 +21,6 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
-	"golang.org/x/exp/maps"
 )
 
 const (
@@ -420,18 +419,10 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 	targeting := flag.Targeting
 
 	if targeting != nil && string(targeting) != "{}" {
-		targetingBytes, err := targeting.MarshalJSON()
-		if err != nil {
-			je.Logger.ErrorWithID(reqID, fmt.Sprintf("Error parsing rules for flag: %s, %s", flagKey, err))
-			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
-		}
-
-		evalCtx = setFlagdProperties(je.Logger, evalCtx, flagdProperties{
+		data, err := targetingData(je.Logger, evalCtx, flagdProperties{
 			FlagKey:   flagKey,
 			Timestamp: time.Now().Unix(),
 		})
-
-		b, err := json.Marshal(evalCtx)
 		if err != nil {
 			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error parsing context for flag: %s, %s, %v", flagKey, err, evalCtx))
 
@@ -439,7 +430,7 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 		}
 
 		// evaluate JsonLogic rules to determine the variant
-		output, err := applyTargeting(targetingBytes, b)
+		output, err := applyTargeting(flag, data)
 		if err != nil {
 			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
 			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
@@ -451,22 +442,16 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 			return variant, flag.Variants, reason, metadata, err
 		}
 
-		result, err := json.Marshal(output)
+		variant, isNull, err := targetingVariant(output)
 		if err != nil {
 			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
 			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
 		}
 
-		// check if string is "null" before we strip quotes, so we can differentiate between JSON null and "null"
-		trimmed := strings.TrimSpace(string(result))
-
-		if trimmed == "null" {
+		if isNull {
 			variant, reason, err := nullResult(ctx, flag)
 			return variant, flag.Variants, reason, metadata, err
 		}
-
-		// strip whitespace and quotes from the variant
-		variant = strings.ReplaceAll(trimmed, "\"", "")
 
 		// if this is a valid variant, return it
 		if _, ok := flag.Variants[variant]; ok {
@@ -498,57 +483,6 @@ func nullResult(ctx context.Context, flag model.Flag) (variant, reason string, e
 		return "", model.DefaultReason, nil
 	}
 	return flag.DefaultVariant, model.DefaultReason, nil
-}
-
-// applyTargeting is jsonlogic.Apply without the final encode, so operators can return Go values
-func applyTargeting(rule, data []byte) (any, error) {
-	var parsedRule, parsedData any
-	if err := json.Unmarshal(rule, &parsedRule); err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(data, &parsedData); err != nil {
-		return nil, err
-	}
-	return jsonlogic.ApplyInterface(parsedRule, parsedData)
-}
-
-func setFlagdProperties(
-	log *logger.Logger,
-	context map[string]any,
-	properties flagdProperties,
-) map[string]any {
-	if context == nil {
-		context = map[string]any{}
-	}
-
-	newContext := maps.Clone(context) //nolint:govet // linter can't inline generics
-
-	if _, ok := newContext[flagdPropertiesKey]; ok {
-		log.Debug("overwriting $flagd properties in the context")
-	}
-
-	newContext[flagdPropertiesKey] = properties
-
-	return newContext
-}
-
-func getFlagdProperties(context map[string]any) (flagdProperties, bool) {
-	properties, ok := context[flagdPropertiesKey]
-	if !ok {
-		return flagdProperties{}, false
-	}
-
-	b, err := json.Marshal(properties)
-	if err != nil {
-		return flagdProperties{}, false
-	}
-
-	var p flagdProperties
-	if err := json.Unmarshal(b, &p); err != nil {
-		return flagdProperties{}, false
-	}
-
-	return p, true
 }
 
 // configToFlagDefinition convert string configurations to flags and store them to pointer newFlags
