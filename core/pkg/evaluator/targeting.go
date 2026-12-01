@@ -108,13 +108,13 @@ func isJSONNativeObject(object map[string]any, depth int) bool {
 }
 
 // targetingVariant is the variant a targeting result names, or isNull for a
-// null result. A string that encodes as itself is the variant; any other
+// null result. A string json.Marshal leaves unchanged is the variant; any other
 // result is named by its JSON encoding without quotes.
 func targetingVariant(output any) (variant string, isNull bool, err error) {
 	if output == nil {
 		return "", true, nil
 	}
-	if s, ok := output.(string); ok && encodesAsItself(s) {
+	if s, ok := output.(string); ok && isPlainJSONString(s) {
 		return s, false, nil
 	}
 
@@ -131,23 +131,24 @@ func targetingVariant(output any) (variant string, isNull bool, err error) {
 	return strings.ReplaceAll(trimmed, "\"", ""), false, nil
 }
 
-// encodesAsItself reports whether encoding/json encodes s as s in quotes,
-// escaping nothing.
-func encodesAsItself(s string) bool {
-	for i := 0; i < len(s); {
-		b := s[i]
-		if b < utf8.RuneSelf {
-			if b < 0x20 || b == '"' || b == '\\' || b == '<' || b == '>' || b == '&' {
-				return false
-			}
-			i++
-			continue
-		}
-		r, size := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError || r == '\u2028' || r == '\u2029' {
+// isPlainJSONString reports whether json.Marshal(s) is s in quotes, with
+// nothing escaped or replaced. JSON requires escaping quotes, backslashes and
+// control characters (RFC 8259, section 7); the json.Marshal docs add the
+// HTML escapes and the replacement of invalid UTF-8.
+func isPlainJSONString(s string) bool {
+	if !utf8.ValidString(s) {
+		return false // json.Marshal replaces invalid UTF-8 with U+FFFD
+	}
+	for _, r := range s {
+		switch r {
+		case '"', '\\': // RFC 8259
+			return false
+		case '<', '>', '&', '\u2028', '\u2029': // json.Marshal, for HTML
 			return false
 		}
-		i += size
+		if r < 0x20 { // control characters, RFC 8259
+			return false
+		}
 	}
 	return true
 }
