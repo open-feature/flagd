@@ -810,14 +810,14 @@ func TestUpdateDropsDecodedTargetingThatNoLongerDecodes(t *testing.T) {
 
 	s.Update(source, []model.Flag{{Key: "flag", State: "ENABLED", DefaultVariant: "off",
 		Variants: map[string]any{"on": true, "off": false}, Targeting: json.RawMessage(`{"if": [true, "on", "off"]}`)}}, nil, false)
-	stored, _, err := s.Get(context.Background(), "flag", nil)
+	stored, _, err := s.Get(t.Context(), "flag", nil)
 	require.NoError(t, err)
 	_, decoded := stored.ParsedTargeting()
 	require.True(t, decoded)
 
 	stored.Targeting = json.RawMessage(`{"if": [`)
 	s.Update(source, []model.Flag{stored}, nil, false)
-	updated, _, err := s.Get(context.Background(), "flag", nil)
+	updated, _, err := s.Get(t.Context(), "flag", nil)
 	require.NoError(t, err)
 	_, decoded = updated.ParsedTargeting()
 	assert.False(t, decoded)

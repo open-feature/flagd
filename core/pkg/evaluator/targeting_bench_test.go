@@ -1,7 +1,6 @@
 package evaluator_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -66,10 +65,11 @@ func BenchmarkResolveAllValues(b *testing.B) {
 			if err := evaluator.SetState(sync.DataSync{FlagData: bulkFlagConfig(b, n), Source: "testSource"}); err != nil {
 				b.Fatal(err)
 			}
+			ctx := b.Context()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				values, _, err := evaluator.ResolveAllValues(context.Background(), "", evalContext)
+				values, _, err := evaluator.ResolveAllValues(ctx, "", evalContext)
 				if err != nil || len(values) != n {
 					b.Fatalf("got %d values, %v", len(values), err)
 				}
