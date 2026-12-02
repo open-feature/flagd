@@ -146,8 +146,18 @@ func NewFlags() *Store {
 	return state
 }
 
+// debugEnabled reports whether debug messages are logged. A message's
+// arguments are formatted even when it is discarded, so frequent paths build
+// their debug messages only when it is true.
+func (s *Store) debugEnabled() bool {
+	return s.logger.Logger.Core().Enabled(zap.DebugLevel)
+}
+
 func (s *Store) Get(_ context.Context, key string, selector *Selector) (model.Flag, model.Metadata, error) {
-	s.logger.Debug(fmt.Sprintf("getting flag %s", key))
+	debug := s.debugEnabled()
+	if debug {
+		s.logger.Debug(fmt.Sprintf("getting flag %s", key))
+	}
 	txn := s.db.Txn(false)
 	queryMeta := selector.ToMetadata()
 
@@ -155,7 +165,9 @@ func (s *Store) Get(_ context.Context, key string, selector *Selector) (model.Fl
 	if !selector.IsEmpty() {
 		selector := selector.withKey(key)
 		indexId, constraints := selector.ToQuery()
-		s.logger.Debug(fmt.Sprintf("getting flag with query: %s, %v", indexId, constraints))
+		if debug {
+			s.logger.Debug(fmt.Sprintf("getting flag with query: %s, %v", indexId, constraints))
+		}
 		raw, err := txn.First(flagsTable, indexId, constraints...)
 		flag, ok := raw.(model.Flag)
 		if err != nil {
@@ -168,7 +180,9 @@ func (s *Store) Get(_ context.Context, key string, selector *Selector) (model.Fl
 	}
 
 	// otherwise, get all flags with the given key, and keep the last one with the highest priority
-	s.logger.Debug(fmt.Sprintf("getting highest priority flag with key: %s", key))
+	if debug {
+		s.logger.Debug(fmt.Sprintf("getting highest priority flag with key: %s", key))
+	}
 	it, err := txn.Get(flagsTable, keyIndex, key)
 	if err != nil {
 		return model.Flag{}, queryMeta, fmt.Errorf("flag %s not found: %w", key, err)
@@ -183,7 +197,7 @@ func (s *Store) Get(_ context.Context, key string, selector *Selector) (model.Fl
 		found = true
 		if nextFlag.Priority >= flag.Priority {
 			flag = nextFlag
-		} else {
+		} else if debug {
 			s.logger.Debug(fmt.Sprintf("discarding flag %s from lower priority source %s in favor of flag from source %s", nextFlag.Key, s.sources[nextFlag.Priority], s.sources[flag.Priority]))
 		}
 	}
@@ -339,7 +353,7 @@ func (s *Store) Update(
 		}
 
 		// Store the new version of the flag
-		if s.logger.Logger.Core().Enabled(zap.DebugLevel) {
+		if s.debugEnabled() {
 			s.logger.Debug(fmt.Sprintf("storing flag: %v", newFlag))
 		}
 
