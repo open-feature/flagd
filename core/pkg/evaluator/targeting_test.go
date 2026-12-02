@@ -1,7 +1,6 @@
 package evaluator
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -160,7 +159,7 @@ func TestConcurrentEvaluationsShareParsedTargeting(t *testing.T) {
 		wg.Go(func() {
 			for j := range 100 {
 				email := fmt.Sprintf("user%d-%d@faas.com", i, j)
-				_, _, reason, _, err := evaluator.ResolveBooleanValue(context.Background(), "", "flag", map[string]any{"email": email})
+				_, _, reason, _, err := evaluator.ResolveBooleanValue(t.Context(), "", "flag", map[string]any{"email": email})
 				assert.NoError(t, err)
 				assert.Equal(t, model.TargetingMatchReason, reason)
 			}
@@ -277,7 +276,7 @@ func TestEvaluationChangesNeitherTargetingNorContext(t *testing.T) {
 			evalContext := operatorContext()
 			contextBefore := copyJSON(t, evalContext)
 
-			stored, _, err := flagStore.Get(context.Background(), c.name, nil)
+			stored, _, err := flagStore.Get(t.Context(), c.name, nil)
 			require.NoError(t, err)
 			parsed, ok := stored.ParsedTargeting()
 			require.True(t, ok)
@@ -285,7 +284,7 @@ func TestEvaluationChangesNeitherTargetingNorContext(t *testing.T) {
 
 			var results []AnyValue
 			for range 3 {
-				result := evaluator.ResolveAsAnyValue(context.Background(), "", c.name, evalContext)
+				result := evaluator.ResolveAsAnyValue(t.Context(), "", c.name, evalContext)
 				require.NoError(t, result.Error)
 				results = append(results, result)
 			}
