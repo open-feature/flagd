@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.20.0](https://github.com/open-feature/flagd/compare/flagd/v0.19.0...flagd/v0.20.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** null resolve variants and free-form reasons ([#2140](https://github.com/open-feature/flagd/issues/2140))
+
+### ✨ New Features
+
+* **core:** null resolve variants and free-form reasons ([#2140](https://github.com/open-feature/flagd/issues/2140)) ([8d36800](https://github.com/open-feature/flagd/commit/8d3680093e2a0184f5f47ceeed7ee88c2392c951))
+* **ofrep:** set feature flag attributes on the evaluation span ([#2106](https://github.com/open-feature/flagd/issues/2106)) ([026170b](https://github.com/open-feature/flagd/commit/026170b6d70261ebe1d3b332fa9be5236b92600e))
+
+
+### 🧹 Chore
+
+* **deps:** update module github.com/klauspost/compress to v1.20.5 ([#2143](https://github.com/open-feature/flagd/issues/2143)) ([1581ce8](https://github.com/open-feature/flagd/commit/1581ce82cf3dcfc854812b19a5adaa19c3710499))
+
 ## [0.19.0](https://github.com/open-feature/flagd/compare/flagd/v0.18.2...flagd/v0.19.0) (2026-11-17)
 
 
