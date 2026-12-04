@@ -1487,9 +1487,19 @@ func TestState_Evaluator(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, expectedTargeting, gotTargeting)
 
-				// nil out targeting for struct comparison
+				// the store decodes the targeting once, when it loads the flag
+				var expectedParsed any
+				if len(expectedFlag.Targeting) > 0 {
+					require.NoError(t, json.Unmarshal(expectedFlag.Targeting, &expectedParsed))
+				}
+				gotParsed, _ := v.ParsedTargeting()
+				assert.Equal(t, expectedParsed, gotParsed)
+
+				// nil out targeting, decoded too, for struct comparison
 				v.Targeting = nil
 				expectedFlag.Targeting = nil
+				v, err = v.WithParsedTargeting()
+				require.NoError(t, err)
 
 				assert.Equal(t, expectedFlag, v)
 			}
