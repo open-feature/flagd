@@ -636,6 +636,37 @@ func TestSync_FileRestoredWhileDeletedFileHeldOpen(t *testing.T) {
 	waitForFlagData(t, dataSyncChan, "restored content", 5*time.Second)
 }
 
+func TestSync_ChmodDoesNotResync(t *testing.T) {
+	t.Parallel()
+	for _, watchType := range []string{FSNOTIFY, FILEINFO} {
+		t.Run(watchType, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			createFile(t, dir)
+			writeToFile(t, dir, fetchFileContents)
+			uri := filepath.Join(dir, fetchFileName)
+
+			dataSyncChan, _ := startSync(t, uri, watchType)
+			waitForFlagData(t, dataSyncChan, fetchFileContents, 5*time.Second)
+
+			if err := os.Chmod(uri, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case data := <-dataSyncChan:
+				t.Fatalf("unexpected data sync after chmod: %q", data.FlagData)
+			case <-time.After(500 * time.Millisecond):
+			}
+
+			// the watch is still live
+			if err := os.WriteFile(uri, []byte("changed content"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			waitForFlagData(t, dataSyncChan, "changed content", 5*time.Second)
+		})
+	}
+}
+
 func TestSync_AtomicReplaceWhileOldFileHeldOpen(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

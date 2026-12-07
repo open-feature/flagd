@@ -48,8 +48,10 @@ type Sync struct {
 	watchType      string
 	pollIntervalMs int
 	watcher        Watcher
-	ready          bool
-	Mux            *msync.RWMutex
+	// watched is the file the current watch is on; nil when unknown
+	watched os.FileInfo
+	ready   bool
+	Mux     *msync.RWMutex
 
 	// SyncMetricsRecorder is the source-agnostic client-side sync-metrics recorder. Nil is safe.
 	SyncMetricsRecorder *syncmetrics.Recorder
@@ -90,7 +92,7 @@ func (fs *Sync) Init(ctx context.Context) error {
 		return fmt.Errorf("unknown watcher type: '%s'", fs.watchType)
 	}
 
-	if err := fs.watcher.Add(fs.URI); err != nil {
+	if err := fs.addWatch(); err != nil {
 		return fmt.Errorf("error adding watcher %s: %w", fs.URI, err)
 	}
 	return nil
@@ -193,7 +195,7 @@ func (fs *Sync) handleRemove(ctx context.Context, dataSync chan<- sync.DataSync,
 // handleChmod infers deletion or replacement from a chmod event. On linux the REMOVE event will not fire
 // until all file descriptors are closed, so os.Stat is used to tell what is now at the path.
 func (fs *Sync) handleChmod(ctx context.Context, dataSync chan<- sync.DataSync, restore *time.Ticker, warned *bool) {
-	_, err := os.Stat(fs.URI)
+	info, err := os.Stat(fs.URI)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		fs.Logger.Error("file has been deleted", zap.String("uri", fs.URI), zap.Error(err))
@@ -201,6 +203,10 @@ func (fs *Sync) handleChmod(ctx context.Context, dataSync chan<- sync.DataSync, 
 		// the remove event may never arrive while another process holds the file open
 		restore.Reset(restoreWatchInterval)
 	case err == nil:
+		// same file, only its metadata changed
+		if fs.watched != nil && os.SameFile(fs.watched, info) {
+			return
+		}
 		// a replacement may already be at the path while the old file is held open; watch the file that is there now
 		if !fs.restoreWatch(warned) {
 			restore.Reset(restoreWatchInterval)
@@ -217,7 +223,7 @@ func (fs *Sync) restoreWatch(warned *bool) bool {
 	// drop any watch still on a replaced file that is held open, so repeated replacements do not leak inotify watches
 	err := fs.watcher.Remove(fs.URI)
 	if err == nil || errors.Is(err, fsnotify.ErrNonExistentWatch) {
-		err = fs.watcher.Add(fs.URI)
+		err = fs.addWatch()
 	}
 	if err != nil {
 		if !*warned {
@@ -230,11 +236,21 @@ func (fs *Sync) restoreWatch(warned *bool) bool {
 	return true
 }
 
+// addWatch watches fs.URI and remembers the file it points at, so a chmod of that same file can be told apart
+// from a replacement. watched stays nil if the stat fails, which makes a chmod resync.
+func (fs *Sync) addWatch() error {
+	if err := fs.watcher.Add(fs.URI); err != nil {
+		return err
+	}
+	fs.watched, _ = os.Stat(fs.URI)
+	return nil
+}
+
 // reAddWatcher retries watcher.Add with backoff; returns the last Add error, or ctx.Err() if cancelled
 func (fs *Sync) reAddWatcher(ctx context.Context) error {
 	var err error
 	for attempt := 0; attempt < reAddMaxAttempts; attempt++ {
-		if err = fs.watcher.Add(fs.URI); err == nil {
+		if err = fs.addWatch(); err == nil {
 			return nil
 		}
 		if attempt == reAddMaxAttempts-1 {
