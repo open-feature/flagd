@@ -667,6 +667,34 @@ func TestSync_ChmodDoesNotResync(t *testing.T) {
 	}
 }
 
+// the watched file is refreshed on restore, so a chmod of the restored file is not mistaken for a replacement
+func TestSync_ChmodAfterRestoreDoesNotResync(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	createFile(t, dir)
+	writeToFile(t, dir, fetchFileContents)
+	uri := filepath.Join(dir, fetchFileName)
+
+	dataSyncChan, _ := startSync(t, uri, FSNOTIFY)
+	waitForFlagData(t, dataSyncChan, fetchFileContents, 5*time.Second)
+
+	deleteFile(t, dir, fetchFileName)
+	waitForFlagData(t, dataSyncChan, defaultState, 5*time.Second)
+	if err := os.WriteFile(uri, []byte("restored content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitForFlagData(t, dataSyncChan, "restored content", 5*time.Second)
+
+	if err := os.Chmod(uri, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case data := <-dataSyncChan:
+		t.Fatalf("unexpected data sync after chmod of the restored file: %q", data.FlagData)
+	case <-time.After(500 * time.Millisecond):
+	}
+}
+
 func TestSync_AtomicReplaceWhileOldFileHeldOpen(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
