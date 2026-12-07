@@ -237,12 +237,14 @@ func (fs *Sync) restoreWatch(warned *bool) bool {
 }
 
 // addWatch watches fs.URI and remembers the file it points at, so a chmod of that same file can be told apart
-// from a replacement. watched stays nil if the stat fails, which makes a chmod resync.
+// from a replacement. The stat runs before Add: if the path is swapped in between, watched is the older file, so
+// a later chmod resyncs instead of being skipped. watched stays nil if the stat fails, which makes a chmod resync.
 func (fs *Sync) addWatch() error {
+	info, _ := os.Stat(fs.URI)
 	if err := fs.watcher.Add(fs.URI); err != nil {
 		return err
 	}
-	fs.watched, _ = os.Stat(fs.URI)
+	fs.watched = info
 	return nil
 }
 
