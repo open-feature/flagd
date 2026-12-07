@@ -240,7 +240,12 @@ func (fs *Sync) restoreWatch(warned *bool) bool {
 // from a replacement. The stat runs before Add: if the path is swapped in between, watched is the older file, so
 // a later chmod resyncs instead of being skipped. watched stays nil if the stat fails, which makes a chmod resync.
 func (fs *Sync) addWatch() error {
-	info, _ := os.Stat(fs.URI)
+	info, statErr := os.Stat(fs.URI)
+	if statErr == nil {
+		// on windows the file ID is read lazily from the path on the first SameFile call; load it now, while the
+		// path still points at the file being watched
+		os.SameFile(info, info)
+	}
 	if err := fs.watcher.Add(fs.URI); err != nil {
 		return err
 	}
