@@ -129,18 +129,6 @@ func (s *Coordinator) RegisterSubscription(
 	if err := validateSelector(target, s.allowFileSources); err != nil {
 		return err
 	}
-	s.registerSubscription(ctx, target, key, dataSync, errChan)
-	return nil
-}
-
-// registerSubscription adds the subscription for a target that has already been validated.
-func (s *Coordinator) registerSubscription(
-	ctx context.Context,
-	target string,
-	key interface{},
-	dataSync chan isync.DataSync,
-	errChan chan error,
-) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// is there a currently active subscription for this target?
@@ -195,6 +183,7 @@ func (s *Coordinator) registerSubscription(
 			delete(s.multiplexers[target].subs, key)
 		}
 	}()
+	return nil
 }
 
 func (s *Coordinator) watchResource(target string) {
