@@ -20,13 +20,15 @@ type Manager interface {
 		key interface{},
 		target string,
 	) (isync.DataSync, error)
+	// RegisterSubscription returns an error wrapping ErrInvalidSelector, without registering anything,
+	// when the target is not a selector the proxy serves.
 	RegisterSubscription(
 		ctx context.Context,
 		target string,
 		key interface{},
 		dataSync chan isync.DataSync,
 		errChan chan error,
-	)
+	) error
 
 	// metrics hooks
 	GetActiveSubscriptionsInt64() int64
@@ -35,11 +37,12 @@ type Manager interface {
 // Coordinator coordinates subscriptions by aggregating subscribers for the same target, and keeping them up to date
 // for any updates that have happened for those targets.
 type Coordinator struct {
-	ctx          context.Context
-	multiplexers map[string]*multiplexer
-	logger       *logger.Logger
-	mu           *sync.RWMutex
-	syncBuilder  syncbuilder.ISyncBuilder
+	ctx              context.Context
+	multiplexers     map[string]*multiplexer
+	logger           *logger.Logger
+	mu               *sync.RWMutex
+	syncBuilder      syncbuilder.ISyncBuilder
+	allowFileSources bool
 }
 
 type storedChannels struct {
@@ -47,14 +50,28 @@ type storedChannels struct {
 	dataSync chan isync.DataSync
 }
 
+// Option configures a Coordinator.
+type Option func(*Coordinator)
+
+// WithFileSources controls whether clients may subscribe to file: selectors. A file: selector makes the proxy
+// read a local path chosen by the client, so it is disabled by default and only meant for debugging and load testing.
+func WithFileSources(allow bool) Option {
+	return func(c *Coordinator) {
+		c.allowFileSources = allow
+	}
+}
+
 // NewManager returns a new subscription manager
-func NewManager(ctx context.Context, logger *logger.Logger) *Coordinator {
+func NewManager(ctx context.Context, logger *logger.Logger, opts ...Option) *Coordinator {
 	mgr := Coordinator{
 		ctx:          ctx,
 		multiplexers: map[string]*multiplexer{},
 		logger:       logger,
 		mu:           &sync.RWMutex{},
 		syncBuilder:  syncbuilder.NewSyncBuilder(),
+	}
+	for _, opt := range opts {
+		opt(&mgr)
 	}
 	go mgr.cleanup()
 	return &mgr
@@ -63,6 +80,9 @@ func NewManager(ctx context.Context, logger *logger.Logger) *Coordinator {
 // FetchAllFlags returns a DataSync containing the full set of flag configurations from the Coordinator.
 // This will either occur via triggering a resync, or through setting up a new subscription to the resource
 func (s *Coordinator) FetchAllFlags(ctx context.Context, key interface{}, target string) (isync.DataSync, error) {
+	if err := validateSelector(target, s.allowFileSources); err != nil {
+		return isync.DataSync{}, err
+	}
 	s.logger.Debug(fmt.Sprintf("fetching all flags for target %s", target))
 	dataSyncChan := make(chan isync.DataSync, 1)
 	errChan := make(chan error, 1)
@@ -71,7 +91,9 @@ func (s *Coordinator) FetchAllFlags(ctx context.Context, key interface{}, target
 	s.mu.RUnlock()
 	if !ok {
 		s.logger.Debug(fmt.Sprintf("sync handler does not exist for target %s, registering a new subscription", target))
-		s.RegisterSubscription(ctx, target, key, dataSyncChan, errChan)
+		if err := s.RegisterSubscription(ctx, target, key, dataSyncChan, errChan); err != nil {
+			return isync.DataSync{}, err
+		}
 	} else {
 		if syncHandler.syncRef == nil {
 			return isync.DataSync{}, errors.New("sync ref not set")
@@ -96,13 +118,17 @@ func (s *Coordinator) FetchAllFlags(ctx context.Context, key interface{}, target
 
 // RegisterSubscription starts a new subscription to the target resource.
 // Once the subscription is set an ALL sync event will be received via the DataSync chan.
+// Targets that are not valid selectors are rejected before any sync source is built for them.
 func (s *Coordinator) RegisterSubscription(
 	ctx context.Context,
 	target string,
 	key interface{},
 	dataSync chan isync.DataSync,
 	errChan chan error,
-) {
+) error {
+	if err := validateSelector(target, s.allowFileSources); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// is there a currently active subscription for this target?
@@ -157,6 +183,7 @@ func (s *Coordinator) RegisterSubscription(
 			delete(s.multiplexers[target].subs, key)
 		}
 	}()
+	return nil
 }
 
 func (s *Coordinator) watchResource(target string) {
