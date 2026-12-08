@@ -63,13 +63,18 @@ func (s *syncMock) ReSync(_ context.Context, dataSync chan<- isync.DataSync) err
 type syncBuilderMock struct {
 	mock      isync.ISync
 	initError error
+	// requested, when set, receives every URI a sync is built from
+	requested chan string
 }
 
 func (s *syncBuilderMock) SyncsFromConfig(_ []isync.SourceConfig, _ *logger.Logger) ([]isync.ISync, error) {
 	return nil, nil
 }
 
-func (s *syncBuilderMock) SyncFromURI(_ string, _ *logger.Logger) (isync.ISync, error) {
+func (s *syncBuilderMock) SyncFromURI(uri string, _ *logger.Logger) (isync.ISync, error) {
+	if s.requested != nil {
+		s.requested <- uri
+	}
 	return s.mock, s.initError
 }
 
@@ -367,7 +372,7 @@ func Test_FetchAllFlags(t *testing.T) {
 				mock: syncMock,
 			}
 
-			target := "test-target"
+			target := "core.openfeature.dev/test-ns/test-target"
 			syncHandler, key := newSyncHandler()
 			if tt.setMock {
 				syncHandler.syncRef = syncMock
@@ -423,7 +428,7 @@ func Test_registerSubscriptionResyncPath(t *testing.T) {
 				mock: syncMock,
 			}
 
-			target := "test-target"
+			target := "core.openfeature.dev/test-ns/test-target"
 			syncHandler, _ := newSyncHandler()
 			syncHandler.syncRef = syncMock
 			key := struct{}{}
@@ -431,7 +436,9 @@ func Test_registerSubscriptionResyncPath(t *testing.T) {
 			dataChan := make(chan isync.DataSync, 1)
 			errChan := make(chan error, 1)
 
-			go syncStore.RegisterSubscription(ctx, target, key, dataChan, errChan)
+			if err := syncStore.RegisterSubscription(ctx, target, key, dataChan, errChan); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
 
 			select {
 			case d := <-dataChan:
@@ -471,5 +478,134 @@ func Test_syncMetrics(t *testing.T) {
 	subs = syncStore.GetActiveSubscriptionsInt64()
 	if subs != 1 {
 		t.Error("active subs metric should equal 1")
+	}
+}
+
+func Test_validateSelector(t *testing.T) {
+	tests := map[string]struct {
+		selector         string
+		allowFileSources bool
+		wantErr          bool
+	}{
+		"feature flag resource": {
+			selector: "core.openfeature.dev/ns/name",
+		},
+		"feature flag resource without a name": {
+			selector: "core.openfeature.dev/ns/",
+			wantErr:  true,
+		},
+		"feature flag resource without a namespace": {
+			selector: "core.openfeature.dev//name",
+			wantErr:  true,
+		},
+		"feature flag resource with only a namespace": {
+			selector: "core.openfeature.dev/ns",
+			wantErr:  true,
+		},
+		"feature flag resource with an extra path segment": {
+			selector: "core.openfeature.dev/ns/name/extra",
+			wantErr:  true,
+		},
+		"look-alike resource prefix": {
+			selector: "coreXopenfeatureXdev/ns/name",
+			wantErr:  true,
+		},
+		"empty selector": {
+			selector: "",
+			wantErr:  true,
+		},
+		"file selector": {
+			selector: "file:/etc/passwd",
+			wantErr:  true,
+		},
+		"file selector with file sources allowed": {
+			selector:         "file:/etc/passwd",
+			allowFileSources: true,
+		},
+		"http selector": {
+			selector: "https://example.com/flags.json",
+			wantErr:  true,
+		},
+		"http selector with file sources allowed": {
+			selector:         "https://example.com/flags.json",
+			allowFileSources: true,
+			wantErr:          true,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			err := validateSelector(tt.selector, tt.allowFileSources)
+			if tt.wantErr && !errors.Is(err, ErrInvalidSelector) {
+				t.Errorf("expected ErrInvalidSelector for %q, got %v", tt.selector, err)
+			}
+			if !tt.wantErr && err != nil {
+				t.Errorf("unexpected error for %q: %v", tt.selector, err)
+			}
+		})
+	}
+}
+
+func Test_invalidSelectorIsRejectedBeforeSyncIsBuilt(t *testing.T) {
+	for _, target := range []string{"file:/etc/passwd", "core.openfeature.dev/ns"} {
+		t.Run(target, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			syncStore := NewManager(ctx, logger.NewLogger(nil, false))
+			syncBuilder := &syncBuilderMock{
+				mock:      newMockSync(),
+				requested: make(chan string, 2),
+			}
+			syncStore.syncBuilder = syncBuilder
+
+			err := syncStore.RegisterSubscription(ctx, target, "key", make(chan isync.DataSync, 1), make(chan error, 1))
+			if !errors.Is(err, ErrInvalidSelector) {
+				t.Errorf("RegisterSubscription: expected ErrInvalidSelector, got %v", err)
+			}
+
+			_, err = syncStore.FetchAllFlags(ctx, "key", target)
+			if !errors.Is(err, ErrInvalidSelector) {
+				t.Errorf("FetchAllFlags: expected ErrInvalidSelector, got %v", err)
+			}
+
+			// both calls reject the target synchronously, so nothing can have been started for it
+			syncStore.mu.RLock()
+			multiplexers := len(syncStore.multiplexers)
+			syncStore.mu.RUnlock()
+			if multiplexers != 0 {
+				t.Errorf("expected no multiplexer for a rejected selector, got %d", multiplexers)
+			}
+			select {
+			case uri := <-syncBuilder.requested:
+				t.Errorf("a sync was built for the rejected selector %q", uri)
+			default:
+			}
+		})
+	}
+}
+
+func Test_fileSelectorIsServedWhenFileSourcesAreAllowed(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	syncStore := NewManager(ctx, logger.NewLogger(nil, false), WithFileSources(true))
+	syncBuilder := &syncBuilderMock{
+		mock:      newMockSync(),
+		requested: make(chan string, 1),
+	}
+	syncStore.syncBuilder = syncBuilder
+
+	target := "file:/tmp/flags.json"
+	err := syncStore.RegisterSubscription(ctx, target, "key", make(chan isync.DataSync, 1), make(chan error, 1))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	select {
+	case uri := <-syncBuilder.requested:
+		if uri != target {
+			t.Errorf("expected a sync to be built for %q, got %q", target, uri)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("timed out waiting for a sync to be built for the file selector")
 	}
 }
