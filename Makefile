@@ -60,7 +60,7 @@ test-flagd:
 test-flagd-proxy:
 	go test -race -covermode=atomic -cover -short ./flagd-proxy/pkg/... -coverprofile=flagd-proxy-coverage.out
 test-api:
-	go test -race -covermode=atomic -cover -short ./api/... -coverprofile=api-coverage.out
+	go test -race -covermode=atomic -cover -short ./api/... ./api-testkit/... -coverprofile=api-coverage.out
 # fips140=only makes non-approved algorithms error or panic, so this fails if a
 # tested path reaches MD5, SHA-1, RC4, 3DES or ChaCha20-Poly1305. Test mode only;
 # released binaries run with fips140=on.
