@@ -31,7 +31,7 @@ type Evaluator interface {
 |---------------------------------|-------------------------------------------------------|
 | `flagd-api`                     | `github.com/open-feature/flagd/api` (this module)     |
 | `flagd-core`                    | `github.com/open-feature/flagd/core`                  |
-| `flagd-api-testkit`             | the evaluator testkit of the [flagd testbed](https://github.com/open-feature/flagd-testbed) |
+| `flagd-api-testkit`             | `github.com/open-feature/flagd/api-testkit`, running the [flagd testbed](https://github.com/open-feature/flagd-testbed)'s evaluator features |
 
 The module lives next to flagd/core, the reference evaluator, so the dependencies point one way:
 evaluators (flagd/core, [flagd-evaluator](https://github.com/open-feature/flagd-evaluator), your own) implement this interface, and the flagd provider consumes it.
