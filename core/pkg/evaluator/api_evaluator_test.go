@@ -1,0 +1,167 @@
+package evaluator_test
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	flagdapi "github.com/open-feature/flagd/api"
+	"github.com/open-feature/flagd/core/pkg/evaluator"
+	"github.com/open-feature/flagd/core/pkg/logger"
+)
+
+const apiEvaluatorFlags = `{
+	"metadata": {"version": "1"},
+	"flags": {
+		"bool-flag": {
+			"state": "ENABLED",
+			"variants": {"on": true, "off": false},
+			"defaultVariant": "on",
+			"metadata": {"owner": "core"}
+		},
+		"string-flag": {
+			"state": "ENABLED",
+			"variants": {"greeting": "hi", "parting": "bye"},
+			"defaultVariant": "greeting"
+		},
+		"disabled-flag": {
+			"state": "DISABLED",
+			"variants": {"on": true, "off": false},
+			"defaultVariant": "on"
+		},
+		"targeted-flag": {
+			"state": "ENABLED",
+			"variants": {"internal": "internal", "external": "external"},
+			"defaultVariant": "external",
+			"targeting": {"if": [{"ends_with": [{"var": "email"}, "@example.com"]}, "internal", null]}
+		},
+		"no-default-flag": {
+			"state": "ENABLED",
+			"variants": {"on": true, "off": false}
+		}
+	}
+}`
+
+func newAPIEvaluator(t *testing.T) flagdapi.Evaluator {
+	t.Helper()
+	e := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "test")
+	if err := e.SetFlags(apiEvaluatorFlags); err != nil {
+		t.Fatalf("SetFlags: %v", err)
+	}
+	return e
+}
+
+func TestAPIEvaluatorResolves(t *testing.T) {
+	e := newAPIEvaluator(t)
+	ctx := context.Background()
+
+	t.Run("boolean", func(t *testing.T) {
+		value, variant, reason, metadata, err := e.ResolveBooleanValue(ctx, "bool-flag", nil)
+		if err != nil || !value || variant != "on" || reason != flagdapi.ReasonStatic {
+			t.Fatalf("got %v, %q, %q, %v", value, variant, reason, err)
+		}
+		if metadata["owner"] != "core" || metadata["version"] != "1" {
+			t.Fatalf("metadata = %v, want the flag's and the inherited flag set metadata", metadata)
+		}
+	})
+
+	t.Run("string", func(t *testing.T) {
+		value, variant, reason, _, err := e.ResolveStringValue(ctx, "string-flag", nil)
+		if err != nil || value != "hi" || variant != "greeting" || reason != flagdapi.ReasonStatic {
+			t.Fatalf("got %q, %q, %q, %v", value, variant, reason, err)
+		}
+	})
+
+	t.Run("targeting match", func(t *testing.T) {
+		value, variant, reason, _, err := e.ResolveStringValue(ctx, "targeted-flag",
+			map[string]any{"email": "someone@example.com"})
+		if err != nil || value != "internal" || variant != "internal" || reason != flagdapi.ReasonTargetingMatch {
+			t.Fatalf("got %q, %q, %q, %v", value, variant, reason, err)
+		}
+	})
+
+	t.Run("targeting returns null", func(t *testing.T) {
+		value, variant, reason, _, err := e.ResolveStringValue(ctx, "targeted-flag",
+			map[string]any{"email": "someone@example.org"})
+		if err != nil || value != "external" || variant != "external" || reason != flagdapi.ReasonDefault {
+			t.Fatalf("got %q, %q, %q, %v", value, variant, reason, err)
+		}
+	})
+
+	t.Run("flag not found", func(t *testing.T) {
+		_, _, _, _, err := e.ResolveBooleanValue(ctx, "missing-flag", nil)
+		if got := flagdapi.ErrorCode(err); got != flagdapi.ErrorCodeFlagNotFound {
+			t.Fatalf("error code = %q (%v), want %q", got, err, flagdapi.ErrorCodeFlagNotFound)
+		}
+	})
+
+	t.Run("type mismatch", func(t *testing.T) {
+		_, _, _, _, err := e.ResolveIntValue(ctx, "string-flag", nil)
+		if got := flagdapi.ErrorCode(err); got != flagdapi.ErrorCodeTypeMismatch {
+			t.Fatalf("error code = %q (%v), want %q", got, err, flagdapi.ErrorCodeTypeMismatch)
+		}
+	})
+
+	t.Run("disabled", func(t *testing.T) {
+		_, _, reason, _, err := e.ResolveBooleanValue(ctx, "disabled-flag", nil)
+		if err != nil || reason != flagdapi.ReasonDisabled {
+			t.Fatalf("got reason %q, error %v, want %q", reason, err, flagdapi.ReasonDisabled)
+		}
+	})
+
+	t.Run("no default variant", func(t *testing.T) {
+		_, variant, reason, _, err := e.ResolveBooleanValue(ctx, "no-default-flag", nil)
+		if err != nil || variant != "" || reason != flagdapi.ReasonFallback {
+			t.Fatalf("got %q, %q, %v, want reason %q", variant, reason, err, flagdapi.ReasonFallback)
+		}
+	})
+}
+
+func TestAPIEvaluatorChangedKeysAndFlagSetMetadata(t *testing.T) {
+	e := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "test")
+
+	changed, err := e.SetFlagsAndGetChangedKeys(`{
+		"metadata": {"version": "1"},
+		"flags": {
+			"a": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": "on"},
+			"b": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": "on"}
+		}
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(changed)
+	if want := []string{"a", "b"}; !slices.Equal(changed, want) {
+		t.Fatalf("changed keys = %v, want %v", changed, want)
+	}
+	if got := e.FlagSetMetadata()["version"]; got != "1" {
+		t.Fatalf("flag set metadata version = %v, want 1", got)
+	}
+
+	changed, err = e.SetFlagsAndGetChangedKeys(`{
+		"metadata": {"version": "1"},
+		"flags": {
+			"a": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": "off"},
+			"b": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": "on"},
+			"c": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": "on"}
+		}
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(changed)
+	if want := []string{"a", "c"}; !slices.Equal(changed, want) {
+		t.Fatalf("changed keys = %v, want %v", changed, want)
+	}
+	// The flags inherit the flag set metadata, so dropping it changes them all.
+	if err := e.SetFlags(`{"flags": {"a": {"state": "ENABLED", "variants": {"on": true}, "defaultVariant": "on"}}}`); err != nil {
+		t.Fatal(err)
+	}
+	if metadata := e.FlagSetMetadata(); len(metadata) != 0 {
+		t.Fatalf("flag set metadata = %v, want none", metadata)
+	}
+
+	if err := e.SetFlags(`not json`); err == nil {
+		t.Fatal("expected an error for an invalid configuration")
+	}
+}
