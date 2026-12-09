@@ -34,6 +34,10 @@ type APIEvaluator struct {
 	logger    *logger.Logger
 	source    string
 
+	// updateMtx serialises configuration updates, so that the store, the flag set metadata and the change
+	// detection snapshots always belong to the same update.
+	updateMtx gosync.Mutex
+
 	mtx             gosync.RWMutex
 	flagSetMetadata map[string]any
 }
@@ -78,6 +82,9 @@ func (a *APIEvaluator) SetDataSyncAndGetChangedKeys(payload sync.DataSync) ([]st
 	if payload.Source != a.source {
 		return nil, fmt.Errorf("source %q is not the evaluator's source %q", payload.Source, a.source)
 	}
+
+	a.updateMtx.Lock()
+	defer a.updateMtx.Unlock()
 
 	// Get current state before update to detect changes
 	oldFlags, _, err := a.store.GetAll(context.Background(), &store.Selector{})
