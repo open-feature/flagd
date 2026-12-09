@@ -85,9 +85,9 @@ func (a *APIEvaluator) SetDataSyncAndGetChangedKeys(payload sync.DataSync) ([]st
 		a.logger.Error("failed to get old flags for change detection", zap.Error(err))
 		return nil, ErrChangeDetectionUnavailable
 	}
-	oldFlagMap := make(map[string]model.Flag, len(oldFlags))
+	oldFlagMap := make(map[flagID]model.Flag, len(oldFlags))
 	for _, flag := range oldFlags {
-		oldFlagMap[flag.Key] = flag
+		oldFlagMap[flagID{flagSetID: flag.FlagSetId, key: flag.Key}] = flag
 	}
 
 	if err := a.evaluator.SetState(payload); err != nil {
@@ -174,22 +174,38 @@ func withFallback[T any](value T, variant, reason string, metadata map[string]an
 	return value, variant, reason, metadata, err
 }
 
-// changedFlagKeys compares old and new flag states and returns the keys that were added, modified or removed.
-func changedFlagKeys(oldFlagMap map[string]model.Flag, newFlags []model.Flag) []string {
+// flagID identifies a flag in the store: incremental updates can keep flags with the same key in different
+// flag sets.
+type flagID struct {
+	flagSetID string
+	key       string
+}
+
+// changedFlagKeys compares old and new flag states and returns the keys that were added, modified or removed,
+// each key once.
+func changedFlagKeys(oldFlagMap map[flagID]model.Flag, newFlags []model.Flag) []string {
 	changedKeys := make([]string, 0)
-	newKeys := make(map[string]struct{}, len(newFlags))
+	seenKeys := make(map[string]struct{})
+	addKey := func(key string) {
+		if _, seen := seenKeys[key]; !seen {
+			seenKeys[key] = struct{}{}
+			changedKeys = append(changedKeys, key)
+		}
+	}
+	newIDs := make(map[flagID]struct{}, len(newFlags))
 
 	for _, flag := range newFlags {
-		newKeys[flag.Key] = struct{}{}
-		oldFlag, exists := oldFlagMap[flag.Key]
+		id := flagID{flagSetID: flag.FlagSetId, key: flag.Key}
+		newIDs[id] = struct{}{}
+		oldFlag, exists := oldFlagMap[id]
 		if !exists || !reflect.DeepEqual(oldFlag, flag) {
-			changedKeys = append(changedKeys, flag.Key)
+			addKey(flag.Key)
 		}
 	}
 
-	for key := range oldFlagMap {
-		if _, exists := newKeys[key]; !exists {
-			changedKeys = append(changedKeys, key)
+	for id := range oldFlagMap {
+		if _, exists := newIDs[id]; !exists {
+			addKey(id.key)
 		}
 	}
 

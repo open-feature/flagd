@@ -2,6 +2,7 @@ package evaluator_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -170,6 +171,40 @@ func TestAPIEvaluatorChangedKeysAndFlagSetMetadata(t *testing.T) {
 
 	if err := e.SetFlags(`not json`); err == nil {
 		t.Fatal("expected an error for an invalid configuration")
+	}
+}
+
+func TestAPIEvaluatorChangedKeysAcrossFlagSets(t *testing.T) {
+	e, err := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := func(flagSetID, flags string) []string {
+		t.Helper()
+		changed, err := e.SetDataSyncAndGetChangedKeys(sync.DataSync{
+			FlagData:           fmt.Sprintf(`{"metadata": {"flagSetId": %q}, "flags": {%s}}`, flagSetID, flags),
+			Source:             "test",
+			IncrementalUpdates: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(changed)
+		return changed
+	}
+	const x = `"x": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": "on"}`
+
+	if changed := update("A", x); !slices.Equal(changed, []string{"x"}) {
+		t.Fatalf("adding A/x: changed keys = %v, want [x]", changed)
+	}
+	if changed := update("B", x); !slices.Equal(changed, []string{"x"}) {
+		t.Fatalf("adding B/x: changed keys = %v, want [x]", changed)
+	}
+	if changed := update("B", x); len(changed) != 0 {
+		t.Fatalf("repeating B/x: changed keys = %v, want none", changed)
+	}
+	if changed := update("A", ""); !slices.Equal(changed, []string{"x"}) {
+		t.Fatalf("clearing A: changed keys = %v, want [x]", changed)
 	}
 }
 
