@@ -13,15 +13,15 @@ An evaluator owns its flag storage: it is given the flagd flag configuration JSO
 
 ```go
 type Evaluator interface {
-	SetFlags(flagConfigurationJSON string) error
-	SetFlagsAndGetChangedKeys(flagConfigurationJSON string) ([]string, error)
-	FlagSetMetadata() map[string]any
+    SetFlags(flagConfigurationJSON string) error
+    SetFlagsAndGetChangedKeys(flagConfigurationJSON string) ([]string, error)
+    FlagSetMetadata() map[string]any
 
-	ResolveBooleanValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value bool, variant string, reason string, metadata map[string]any, err error)
-	ResolveStringValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value string, variant string, reason string, metadata map[string]any, err error)
-	ResolveIntValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value int64, variant string, reason string, metadata map[string]any, err error)
-	ResolveFloatValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value float64, variant string, reason string, metadata map[string]any, err error)
-	ResolveObjectValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value map[string]any, variant string, reason string, metadata map[string]any, err error)
+    ResolveBooleanValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value bool, variant string, reason string, metadata map[string]any, err error)
+    ResolveStringValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value string, variant string, reason string, metadata map[string]any, err error)
+    ResolveIntValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value int64, variant string, reason string, metadata map[string]any, err error)
+    ResolveFloatValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value float64, variant string, reason string, metadata map[string]any, err error)
+    ResolveObjectValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (value map[string]any, variant string, reason string, metadata map[string]any, err error)
 }
 ```
 
