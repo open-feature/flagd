@@ -287,8 +287,8 @@ github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.3 h1:5ycZXV2JSglYUEENoLMIBj
 github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.3/go.mod h1:ZK4xNkkuoLwoXmOAYXDDITo6C/Sb8dLl4D1m6E4AsSA=
 github.com/open-feature/flagd/api v0.0.0-20261209085230-c0761fcc1928 h1:9pCmvfyohVLIQIjRHSnh5qfrOAOSoEafZAEtnbP3IQU=
 github.com/open-feature/flagd/api v0.0.0-20261209085230-c0761fcc1928/go.mod h1:Fc1T7vpwEHK4C9iiNTSUUoc3+FOXfaWXvAXQrgV99bQ=
-github.com/open-feature/flagd/api-testkit v0.0.0-20261209111609-4e30804f4d00 h1:m0GylHr0PSfO9UyAJZAWwxUBcVCtgRzGD472QyGk7IA=
-github.com/open-feature/flagd/api-testkit v0.0.0-20261209111609-4e30804f4d00/go.mod h1:BGmSLZdqZWXw2348qWAk5Y4SfSB62lgOKYJ8Olign6w=
+github.com/open-feature/flagd/api-testkit v0.0.0-20261209121753-a2012d021e4b h1:XW8ErlmCfA35aASIZDRttX3Db9egTzWZXk4luuJ3KvE=
+github.com/open-feature/flagd/api-testkit v0.0.0-20261209121753-a2012d021e4b/go.mod h1:BGmSLZdqZWXw2348qWAk5Y4SfSB62lgOKYJ8Olign6w=
 github.com/open-feature/open-feature-operator/api v0.2.47 h1:Q8g3Ks63J+AreouX0pn+YMLfoWuQoWfmBb28VCPCxAE=
 github.com/open-feature/open-feature-operator/api v0.2.47/go.mod h1:Y3jZiRdhJu7V96VH8jXuV19yHE/02468NWWtX/ehmf0=
 github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c h1:+mdjkGKdHQG3305AYmdv1U2eRNDiU2ErMBj1gwrq8eQ=

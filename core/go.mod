@@ -15,7 +15,7 @@ require (
 	github.com/hashicorp/go-memdb v1.3.5
 	github.com/open-feature/flagd-schemas v0.2.15
 	github.com/open-feature/flagd/api v0.0.0-20261209085230-c0761fcc1928
-	github.com/open-feature/flagd/api-testkit v0.0.0-20261209111609-4e30804f4d00
+	github.com/open-feature/flagd/api-testkit v0.0.0-20261209121753-a2012d021e4b
 	github.com/open-feature/open-feature-operator/api v0.2.47
 	github.com/prometheus/client_golang v1.24.1
 	github.com/robfig/cron/v3 v3.0.1
