@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	gosync "sync"
 	"testing"
 
 	flagdapi "github.com/open-feature/flagd/api"
@@ -205,6 +206,47 @@ func TestAPIEvaluatorChangedKeysAcrossFlagSets(t *testing.T) {
 	}
 	if changed := update("A", ""); !slices.Equal(changed, []string{"x"}) {
 		t.Fatalf("clearing A: changed keys = %v, want [x]", changed)
+	}
+}
+
+func TestAPIEvaluatorConcurrentSetFlags(t *testing.T) {
+	e, err := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := func(version int) string {
+		return fmt.Sprintf(`{
+			"metadata": {"version": "%d"},
+			"flags": {"v": {"state": "ENABLED", "variants": {"v": "%d"}, "defaultVariant": "v"}}
+		}`, version, version)
+	}
+
+	for round := range 50 {
+		var wg gosync.WaitGroup
+		for i := range 8 {
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				if err := e.SetFlags(config(round*8 + i)); err != nil {
+					t.Error(err)
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				_, _, _, _, _ = e.ResolveStringValue(context.Background(), "v", nil)
+				_ = e.FlagSetMetadata()
+			}()
+		}
+		wg.Wait()
+
+		value, _, _, _, err := e.ResolveStringValue(context.Background(), "v", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if metadata := e.FlagSetMetadata()["version"]; metadata != value {
+			t.Fatalf("round %d: flag set metadata version %v does not belong to the resolved configuration %q",
+				round, metadata, value)
+		}
 	}
 }
 
