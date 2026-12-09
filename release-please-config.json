@@ -31,6 +31,13 @@
       "versioning": "default",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true
+    },
+    "api-testkit": {
+      "release-type": "go",
+      "package-name": "api-testkit",
+      "versioning": "default",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true
     }
   },
   "changelog-sections": [
