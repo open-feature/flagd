@@ -45,7 +45,10 @@ The steps resolve flags through the `Evaluator` and apply the flagd provider's c
 
 - on an error, the default value, reason `ERROR` and the error code, normalized to `FLAG_NOT_FOUND`, `TYPE_MISMATCH`, `PARSE_ERROR` or `GENERAL`;
 - for reason `DISABLED`, the default value;
-- for reason `FALLBACK`, the default value with reason `DEFAULT`.
+- for reason `FALLBACK`, the default value.
+
+Reasons are compared strictly. `FALLBACK` is the evaluator-level reason for a flag without a `defaultVariant` that resolves to no variant, as in the Java and .NET testkits.
+Until the testbed's `no-default-variant.feature` expects `FALLBACK` itself, an expected `DEFAULT` for a flag without a `defaultVariant` in the scenario's flag file is checked as `FALLBACK`.
 
 Context values use `bool`, `string`, `int64`, `float64` and `map[string]any`; the targeting key is passed as `targetingKey`.
 
