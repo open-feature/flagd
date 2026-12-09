@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	gosync "sync"
@@ -40,17 +41,22 @@ type APIEvaluator struct {
 // APIEvaluator implements flagdapi.Evaluator; the compiler checks it.
 var _ flagdapi.Evaluator = (*APIEvaluator)(nil)
 
-// NewAPIEvaluator creates an APIEvaluator with an empty flag store; source is the flag source URI that
-// configurations set through SetFlags are recorded under.
-func NewAPIEvaluator(log *logger.Logger, source string) *APIEvaluator {
-	flagStore := store.NewFlags()
-	flagStore.FlagSources = append(flagStore.FlagSources, source)
+// NewAPIEvaluator creates an APIEvaluator with an empty flag store. source is the flag source URI that
+// configurations set through SetFlags are recorded under; it is the store's only source.
+func NewAPIEvaluator(log *logger.Logger, source string) (*APIEvaluator, error) {
+	if source == "" {
+		return nil, errors.New("source cannot be empty")
+	}
+	flagStore, err := store.NewStore(log, []string{source})
+	if err != nil {
+		return nil, fmt.Errorf("creating the flag store: %w", err)
+	}
 	return &APIEvaluator{
 		evaluator: NewJSON(log, flagStore),
 		store:     flagStore,
 		logger:    log,
 		source:    source,
-	}
+	}, nil
 }
 
 // SetFlags replaces the flag configuration with the given flagd flag configuration JSON.
@@ -66,9 +72,13 @@ func (a *APIEvaluator) SetFlagsAndGetChangedKeys(flagConfigurationJSON string) (
 }
 
 // SetDataSyncAndGetChangedKeys is SetFlagsAndGetChangedKeys for a whole sync payload rather than only its
-// flag configuration JSON: the store records the payload's source and honours its other fields. The flagd
-// provider uses it for its own syncs.
+// flag configuration JSON, honouring its other fields such as IncrementalUpdates. The flagd provider uses it
+// for its own syncs. The payload's source must be the one given to NewAPIEvaluator.
 func (a *APIEvaluator) SetDataSyncAndGetChangedKeys(payload sync.DataSync) ([]string, error) {
+	if payload.Source != a.source {
+		return nil, fmt.Errorf("source %q is not the evaluator's source %q", payload.Source, a.source)
+	}
+
 	// Get current state before update to detect changes
 	oldFlags, _, err := a.store.GetAll(context.Background(), &store.Selector{})
 	if err != nil {

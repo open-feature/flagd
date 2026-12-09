@@ -8,6 +8,7 @@ import (
 	flagdapi "github.com/open-feature/flagd/api"
 	"github.com/open-feature/flagd/core/pkg/evaluator"
 	"github.com/open-feature/flagd/core/pkg/logger"
+	"github.com/open-feature/flagd/core/pkg/sync"
 )
 
 const apiEvaluatorFlags = `{
@@ -44,7 +45,10 @@ const apiEvaluatorFlags = `{
 
 func newAPIEvaluator(t *testing.T) flagdapi.Evaluator {
 	t.Helper()
-	e := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "test")
+	e, err := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := e.SetFlags(apiEvaluatorFlags); err != nil {
 		t.Fatalf("SetFlags: %v", err)
 	}
@@ -118,7 +122,10 @@ func TestAPIEvaluatorResolves(t *testing.T) {
 }
 
 func TestAPIEvaluatorChangedKeysAndFlagSetMetadata(t *testing.T) {
-	e := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "test")
+	e, err := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	changed, err := e.SetFlagsAndGetChangedKeys(`{
 		"metadata": {"version": "1"},
@@ -163,5 +170,23 @@ func TestAPIEvaluatorChangedKeysAndFlagSetMetadata(t *testing.T) {
 
 	if err := e.SetFlags(`not json`); err == nil {
 		t.Fatal("expected an error for an invalid configuration")
+	}
+}
+
+func TestAPIEvaluatorSources(t *testing.T) {
+	if _, err := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), ""); err == nil {
+		t.Fatal("expected an error for an empty source")
+	}
+
+	e, err := evaluator.NewAPIEvaluator(logger.NewLogger(nil, false), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.SetDataSyncAndGetChangedKeys(sync.DataSync{FlagData: apiEvaluatorFlags, Source: "b"}); err == nil {
+		t.Fatal("expected an error for a payload from another source")
+	}
+	changed, err := e.SetDataSyncAndGetChangedKeys(sync.DataSync{FlagData: apiEvaluatorFlags, Source: "a"})
+	if err != nil || len(changed) == 0 {
+		t.Fatalf("changed keys = %v, error %v", changed, err)
 	}
 }
