@@ -667,6 +667,55 @@ func TestSync_ChmodDoesNotResync(t *testing.T) {
 	}
 }
 
+// a chmod after the watched file is replaced is not mistaken for another replacement
+func TestSync_ChmodAfterReplaceDoesNotResync(t *testing.T) {
+	t.Parallel()
+	for _, watchType := range []string{FSNOTIFY, FILEINFO} {
+		t.Run(watchType, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			createFile(t, dir)
+			writeToFile(t, dir, fetchFileContents)
+			uri := filepath.Join(dir, fetchFileName)
+
+			dataSyncChan, _ := startSync(t, uri, watchType)
+			waitForFlagData(t, dataSyncChan, fetchFileContents, 5*time.Second)
+
+			replacement := filepath.Join(dir, "replacement.json")
+			if err := os.WriteFile(replacement, []byte("replaced content"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(replacement, uri); err != nil {
+				t.Fatal(err)
+			}
+			waitForFlagData(t, dataSyncChan, "replaced content", 5*time.Second)
+			// a replace can raise more than one event (remove then create); let them settle before the chmod
+			for settled := false; !settled; {
+				select {
+				case <-dataSyncChan:
+				case <-time.After(300 * time.Millisecond):
+					settled = true
+				}
+			}
+
+			if err := os.Chmod(uri, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case data := <-dataSyncChan:
+				t.Fatalf("unexpected data sync after chmod of the replaced file: %q", data.FlagData)
+			case <-time.After(500 * time.Millisecond):
+			}
+
+			// the watch is still live
+			if err := os.WriteFile(uri, []byte("changed content"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			waitForFlagData(t, dataSyncChan, "changed content", 5*time.Second)
+		})
+	}
+}
+
 // the watched file is refreshed on restore, so a chmod of the restored file is not mistaken for a replacement
 func TestSync_ChmodAfterRestoreDoesNotResync(t *testing.T) {
 	t.Parallel()

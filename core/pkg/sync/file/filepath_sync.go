@@ -135,6 +135,11 @@ func (fs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 			fs.Logger.Info(fmt.Sprintf("filepath event: %s %s", event.Name, event.Op.String()))
 			switch {
 			case event.Has(fsnotify.Create) || event.Has(fsnotify.Write):
+				if fs.watchType == FILEINFO {
+					// fileinfo polls the path, so a replacement arrives as a write; follow it so a later chmod is not
+					// mistaken for a replacement
+					fs.watched = fs.statURI()
+				}
 				fs.sendDataSync(ctx, dataSync)
 			case event.Has(fsnotify.Remove):
 				fs.handleRemove(ctx, dataSync, restore, &restoreWarned)
@@ -240,17 +245,24 @@ func (fs *Sync) restoreWatch(warned *bool) bool {
 // from a replacement. The stat runs before Add: if the path is swapped in between, watched is the older file, so
 // a later chmod resyncs instead of being skipped. watched stays nil if the stat fails, which makes a chmod resync.
 func (fs *Sync) addWatch() error {
-	info, statErr := os.Stat(fs.URI)
-	if statErr == nil {
-		// on windows the file ID is read lazily from the path on the first SameFile call; load it now, while the
-		// path still points at the file being watched
-		os.SameFile(info, info)
-	}
+	info := fs.statURI()
 	if err := fs.watcher.Add(fs.URI); err != nil {
 		return err
 	}
 	fs.watched = info
 	return nil
+}
+
+// statURI stats fs.URI and returns nil if that fails
+func (fs *Sync) statURI() os.FileInfo {
+	info, err := os.Stat(fs.URI)
+	if err != nil {
+		return nil
+	}
+	// on windows the file ID is read lazily from the path on the first SameFile call; load it now, while the
+	// path still points at the file being watched
+	os.SameFile(info, info)
+	return info
 }
 
 // reAddWatcher retries watcher.Add with backoff; returns the last Add error, or ctx.Err() if cancelled
