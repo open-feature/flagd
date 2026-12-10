@@ -110,7 +110,6 @@ func (fs *Sync) setReady(val bool) {
 	fs.ready = val
 }
 
-//nolint:funlen
 func (fs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 	defer fs.watcher.Close()
 	// restore ticks only while the watched file is deleted: Reset arms it, Stop disarms it
@@ -132,23 +131,9 @@ func (fs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 				return errors.New("filepath notifier closed")
 			}
 
-			fs.Logger.Info(fmt.Sprintf("filepath event: %s %s", event.Name, event.Op.String()))
-			switch {
-			case event.Has(fsnotify.Create) || event.Has(fsnotify.Write):
-				if fs.watchType == FILEINFO {
-					// fileinfo polls the path, so a replacement arrives as a write; follow it so a later chmod is not
-					// mistaken for a replacement
-					fs.watched = fs.statURI()
-				}
-				fs.sendDataSync(ctx, dataSync)
-			case event.Has(fsnotify.Remove):
-				fs.handleRemove(ctx, dataSync, restore, &restoreWarned)
-				if ctx.Err() != nil {
-					fs.Logger.Debug("exiting file watcher")
-					return nil
-				}
-			case event.Has(fsnotify.Chmod):
-				fs.handleChmod(ctx, dataSync, restore, &restoreWarned)
+			if fs.handleEvent(ctx, dataSync, event, restore, &restoreWarned) {
+				fs.Logger.Debug("exiting file watcher")
+				return nil
 			}
 
 		case <-restore.C:
@@ -170,6 +155,28 @@ func (fs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 			return nil
 		}
 	}
+}
+
+// handleEvent dispatches one watcher event. It reports whether ctx was cancelled while handling it.
+func (fs *Sync) handleEvent(
+	ctx context.Context, dataSync chan<- sync.DataSync, event fsnotify.Event, restore *time.Ticker, warned *bool,
+) bool {
+	fs.Logger.Info(fmt.Sprintf("filepath event: %s %s", event.Name, event.Op.String()))
+	switch {
+	case event.Has(fsnotify.Create) || event.Has(fsnotify.Write):
+		if fs.watchType == FILEINFO {
+			// fileinfo polls the path, so a replacement arrives as a write; follow it so a later chmod is not
+			// mistaken for a replacement
+			fs.watched = fs.statURI()
+		}
+		fs.sendDataSync(ctx, dataSync)
+	case event.Has(fsnotify.Remove):
+		fs.handleRemove(ctx, dataSync, restore, warned)
+		return ctx.Err() != nil
+	case event.Has(fsnotify.Chmod):
+		fs.handleChmod(ctx, dataSync, restore, warned)
+	}
+	return false
 }
 
 // handleRemove re-adds the watch after a remove event and syncs. It sends nothing once ctx is cancelled.
