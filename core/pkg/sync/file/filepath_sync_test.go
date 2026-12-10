@@ -872,3 +872,66 @@ func TestRestoreWatch_RemoveErrors(t *testing.T) {
 		})
 	}
 }
+
+// handleEvent syncs on create and write, follows the replaced file for fileinfo, ignores other ops, and reports a cancel during remove
+func TestHandleEvent(t *testing.T) {
+	tests := map[string]struct {
+		op          fsnotify.Op
+		watchType   string
+		cancelled   bool
+		wantSync    bool
+		wantExit    bool
+		wantWatched bool
+	}{
+		"create fsnotify":         {op: fsnotify.Create, watchType: FSNOTIFY, wantSync: true},
+		"write fsnotify":          {op: fsnotify.Write, watchType: FSNOTIFY, wantSync: true},
+		"write fileinfo":          {op: fsnotify.Write, watchType: FILEINFO, wantSync: true, wantWatched: true},
+		"remove":                  {op: fsnotify.Remove, watchType: FSNOTIFY, wantSync: true},
+		"remove cancelled":        {op: fsnotify.Remove, watchType: FSNOTIFY, cancelled: true, wantExit: true},
+		"rename does nothing":     {op: fsnotify.Rename, watchType: FSNOTIFY},
+		"unknown op does nothing": {op: 0, watchType: FILEINFO},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			createFile(t, dir)
+			writeToFile(t, dir, fetchFileContents)
+			uri := filepath.Join(dir, fetchFileName)
+
+			fs := newReAddSync(&reAddMockWatcher{})
+			fs.URI = uri
+			fs.watchType = tt.watchType
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.cancelled {
+				cancel()
+			}
+			dataSync := make(chan sync.DataSync, 1)
+			restore := time.NewTicker(time.Hour)
+			defer restore.Stop()
+			warned := false
+
+			exit := fs.handleEvent(ctx, dataSync, fsnotify.Event{Name: uri, Op: tt.op}, restore, &warned)
+
+			if exit != tt.wantExit {
+				t.Errorf("expected exit %t, got %t", tt.wantExit, exit)
+			}
+			if tt.op&(fsnotify.Create|fsnotify.Write) != 0 && (fs.watched != nil) != tt.wantWatched {
+				t.Errorf("expected watched set %t, got %t", tt.wantWatched, fs.watched != nil)
+			}
+			select {
+			case data := <-dataSync:
+				if !tt.wantSync {
+					t.Errorf("unexpected data sync %q", data.FlagData)
+				} else if data.FlagData != fetchFileContents {
+					t.Errorf("expected %q, got %q", fetchFileContents, data.FlagData)
+				}
+			default:
+				if tt.wantSync {
+					t.Error("expected a data sync")
+				}
+			}
+		})
+	}
+}
