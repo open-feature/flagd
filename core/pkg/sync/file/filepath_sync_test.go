@@ -685,6 +685,11 @@ func TestSync_ChmodAfterReplaceDoesNotResync(t *testing.T) {
 			if err := os.WriteFile(replacement, []byte("replaced content"), 0o644); err != nil {
 				t.Fatal(err)
 			}
+			// fileinfo only reports a write when the mtime is strictly newer, which coarse-timestamp filesystems cannot guarantee
+			later := time.Now().Add(time.Minute)
+			if err := os.Chtimes(replacement, later, later); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.Rename(replacement, uri); err != nil {
 				t.Fatal(err)
 			}
@@ -711,6 +716,10 @@ func TestSync_ChmodAfterReplaceDoesNotResync(t *testing.T) {
 			if err := os.WriteFile(uri, []byte("changed content"), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			// stay ahead of the replacement's mtime so fileinfo sees this write
+			if err := os.Chtimes(uri, later.Add(time.Minute), later.Add(time.Minute)); err != nil {
+				t.Fatal(err)
+			}
 			waitForFlagData(t, dataSyncChan, "changed content", 5*time.Second)
 		})
 	}
@@ -719,28 +728,33 @@ func TestSync_ChmodAfterReplaceDoesNotResync(t *testing.T) {
 // the watched file is refreshed on restore, so a chmod of the restored file is not mistaken for a replacement
 func TestSync_ChmodAfterRestoreDoesNotResync(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	createFile(t, dir)
-	writeToFile(t, dir, fetchFileContents)
-	uri := filepath.Join(dir, fetchFileName)
+	for _, watchType := range []string{FSNOTIFY, FILEINFO} {
+		t.Run(watchType, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			createFile(t, dir)
+			writeToFile(t, dir, fetchFileContents)
+			uri := filepath.Join(dir, fetchFileName)
 
-	dataSyncChan, _ := startSync(t, uri, FSNOTIFY)
-	waitForFlagData(t, dataSyncChan, fetchFileContents, 5*time.Second)
+			dataSyncChan, _ := startSync(t, uri, watchType)
+			waitForFlagData(t, dataSyncChan, fetchFileContents, 5*time.Second)
 
-	deleteFile(t, dir, fetchFileName)
-	waitForFlagData(t, dataSyncChan, defaultState, 5*time.Second)
-	if err := os.WriteFile(uri, []byte("restored content"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	waitForFlagData(t, dataSyncChan, "restored content", 5*time.Second)
+			deleteFile(t, dir, fetchFileName)
+			waitForFlagData(t, dataSyncChan, defaultState, 5*time.Second)
+			if err := os.WriteFile(uri, []byte("restored content"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			waitForFlagData(t, dataSyncChan, "restored content", 5*time.Second)
 
-	if err := os.Chmod(uri, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case data := <-dataSyncChan:
-		t.Fatalf("unexpected data sync after chmod of the restored file: %q", data.FlagData)
-	case <-time.After(500 * time.Millisecond):
+			if err := os.Chmod(uri, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case data := <-dataSyncChan:
+				t.Fatalf("unexpected data sync after chmod of the restored file: %q", data.FlagData)
+			case <-time.After(500 * time.Millisecond):
+			}
+		})
 	}
 }
 
