@@ -286,3 +286,85 @@ func requireConnectError(t *testing.T, err error, wantCode connect.Code, wantMes
 	assert.Equal(t, wantCode, connectErr.Code())
 	assert.Equal(t, wantMessage, connectErr.Message())
 }
+
+// recordingSyncFlagsStream records every flag configuration sent on the stream.
+type recordingSyncFlagsStream struct {
+	mu      sync.Mutex
+	configs []string
+}
+
+func (r *recordingSyncFlagsStream) Send(resp *syncv1.SyncFlagsResponse) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.configs = append(r.configs, resp.GetFlagConfiguration())
+	return nil
+}
+
+func (r *recordingSyncFlagsStream) Configs() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string{}, r.configs...)
+}
+
+// closingWatchStore closes the watcher straight away, as store.Watch does when its query fails.
+type closingWatchStore struct {
+	store.IStore
+}
+
+func (closingWatchStore) Watch(_ context.Context, _ *store.Selector, watcher chan<- store.FlagQueryResult) {
+	close(watcher)
+}
+
+func TestSyncHandler_SyncFlags_ClosedWatcherSendsNoEmptyConfig(t *testing.T) {
+	h := syncHandler{
+		store:           closingWatchStore{},
+		log:             logger.NewLogger(nil, false),
+		contextValues:   map[string]any{},
+		metricsRecorder: &telemetry.NoopMetricsRecorder{},
+	}
+	stream := &recordingSyncFlagsStream{}
+
+	done := make(chan error, 1)
+	go func() { done <- h.syncFlags(t.Context(), nil, "", "", stream) }()
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("syncFlags did not return after the watcher was closed")
+	}
+	assert.Empty(t, stream.Configs(), "no flag configuration should be sent from a closed watcher")
+}
+
+func TestSyncHandler_SyncFlags_DeadlineSendsNoEmptyConfig(t *testing.T) {
+	const source = "test-source"
+	flagStore, err := store.NewStore(logger.NewLogger(nil, false), []string{source})
+	require.NoError(t, err)
+	flagStore.Update(source, []model.Flag{{
+		Key:            "myFlag",
+		State:          "ENABLED",
+		DefaultVariant: "on",
+		Variants:       map[string]any{"on": true},
+	}}, nil, false)
+
+	h := syncHandler{
+		store:           flagStore,
+		log:             logger.NewLogger(nil, false),
+		contextValues:   map[string]any{},
+		deadline:        time.Millisecond,
+		metricsRecorder: &telemetry.NoopMetricsRecorder{},
+	}
+
+	// the closed watcher and ctx.Done race in a select, so repeat to hit the bad interleaving
+	for i := 0; i < 50; i++ {
+		stream := &recordingSyncFlagsStream{}
+		err := h.syncFlags(t.Context(), nil, "", "", stream)
+
+		var connectErr *connect.Error
+		require.ErrorAs(t, err, &connectErr)
+		require.Equal(t, connect.CodeDeadlineExceeded, connectErr.Code())
+		for _, cfg := range stream.Configs() {
+			require.Contains(t, cfg, "myFlag", "stream sent a configuration without the stored flag")
+		}
+	}
+}

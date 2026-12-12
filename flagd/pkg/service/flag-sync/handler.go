@@ -97,33 +97,32 @@ func (s syncHandler) syncFlags(
 
 	s.store.Watch(ctx, &selector, watcher)
 
-	for {
-		select {
-		case payload := <-watcher:
-			flags, err := generateResponse(payload.Flags)
-			if err != nil {
-				s.log.Error(fmt.Sprintf("error retrieving flags from store: %v", err))
-				exitReason = "error"
-				return connect.NewError(connect.CodeDataLoss, errors.New("error marshalling flags"))
-			}
+	// the store closes the watcher when ctx is done or its query fails
+	for payload := range watcher {
+		flags, err := generateResponse(payload.Flags)
+		if err != nil {
+			s.log.Error("error retrieving flags from store", zap.Error(err))
+			exitReason = "error"
+			return connect.NewError(connect.CodeDataLoss, errors.New("error marshalling flags"))
+		}
 
-			err = stream.Send(&syncv1.SyncFlagsResponse{FlagConfiguration: string(flags), SyncContext: syncContext})
-			if err != nil {
-				s.log.Debug(fmt.Sprintf("error sending stream response: %v", err))
-				exitReason = "client_disconnect"
-				return fmt.Errorf("error sending stream response: %w", err)
-			}
-		case <-ctx.Done():
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				s.log.Debug(fmt.Sprintf("server-side deadline of %s exceeded, exiting stream request with grpc error code 4", s.deadline.String()))
-				exitReason = "deadline_exceeded"
-				return connect.NewError(connect.CodeDeadlineExceeded, errors.New("stream closed due to server-side timeout"))
-			}
-			s.log.Debug("context complete and exiting stream request")
-			exitReason = "normal_close"
-			return nil
+		err = stream.Send(&syncv1.SyncFlagsResponse{FlagConfiguration: string(flags), SyncContext: syncContext})
+		if err != nil {
+			s.log.Debug("error sending stream response", zap.Error(err))
+			exitReason = "client_disconnect"
+			return fmt.Errorf("error sending stream response: %w", err)
 		}
 	}
+
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		s.log.Debug("server-side deadline exceeded, exiting stream request with grpc error code 4", zap.Duration("deadline", s.deadline))
+		exitReason = "deadline_exceeded"
+		return connect.NewError(connect.CodeDeadlineExceeded, errors.New("stream closed due to server-side timeout"))
+	}
+
+	s.log.Debug("context complete and exiting stream request")
+	exitReason = "normal_close"
+	return nil
 }
 
 func (s syncHandler) FetchAllFlags(ctx context.Context, req *connect.Request[syncv1.FetchAllFlagsRequest]) (
