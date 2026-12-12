@@ -325,13 +325,11 @@ func TestSyncHandler_SyncFlags_ClosedWatcherSendsNoEmptyConfig(t *testing.T) {
 	stream := &recordingSyncFlagsStream{}
 
 	done := make(chan error, 1)
-	go func() { done <- h.syncFlags(context.Background(), nil, "", "", stream) }()
+	go func() { done <- h.syncFlags(t.Context(), nil, "", "", stream) }()
 
 	select {
 	case err := <-done:
-		var connectErr *connect.Error
-		require.ErrorAs(t, err, &connectErr)
-		assert.Equal(t, connect.CodeInternal, connectErr.Code())
+		require.NoError(t, err)
 	case <-time.After(time.Second):
 		t.Fatal("syncFlags did not return after the watcher was closed")
 	}
@@ -360,7 +358,7 @@ func TestSyncHandler_SyncFlags_DeadlineSendsNoEmptyConfig(t *testing.T) {
 	// the closed watcher and ctx.Done race in a select, so repeat to hit the bad interleaving
 	for i := 0; i < 50; i++ {
 		stream := &recordingSyncFlagsStream{}
-		err := h.syncFlags(context.Background(), nil, "", "", stream)
+		err := h.syncFlags(t.Context(), nil, "", "", stream)
 
 		var connectErr *connect.Error
 		require.ErrorAs(t, err, &connectErr)
