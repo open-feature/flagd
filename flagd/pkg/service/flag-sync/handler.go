@@ -99,7 +99,18 @@ func (s syncHandler) syncFlags(
 
 	for {
 		select {
-		case payload := <-watcher:
+		case payload, ok := <-watcher:
+			if !ok {
+				// the store closes the watcher when ctx is done or the query fails;
+				// never send the zero value, which is an empty flag configuration
+				if ctx.Err() == nil {
+					s.log.Error("flag watcher closed unexpectedly")
+					exitReason = "error"
+					return connect.NewError(connect.CodeInternal, errors.New("error watching flags"))
+				}
+				watcher = nil // wait for ctx.Done
+				continue
+			}
 			flags, err := generateResponse(payload.Flags)
 			if err != nil {
 				s.log.Error(fmt.Sprintf("error retrieving flags from store: %v", err))
