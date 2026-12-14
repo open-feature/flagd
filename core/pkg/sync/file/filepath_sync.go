@@ -161,7 +161,7 @@ func (fs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 func (fs *Sync) handleEvent(
 	ctx context.Context, dataSync chan<- sync.DataSync, event fsnotify.Event, restore *time.Ticker, warned *bool,
 ) bool {
-	fs.Logger.Info(fmt.Sprintf("filepath event: %s %s", event.Name, event.Op.String()))
+	fs.Logger.Info("filepath event", zap.String("name", event.Name), zap.String("op", event.Op.String()))
 	switch {
 	case event.Has(fsnotify.Create) || event.Has(fsnotify.Write):
 		if fs.watchType == FILEINFO {

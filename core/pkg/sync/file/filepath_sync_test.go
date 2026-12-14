@@ -546,7 +546,12 @@ func TestSync_CancelDuringReAdd(t *testing.T) {
 	waitForFlagData(t, dataSyncChan, fetchFileContents, 5*time.Second)
 
 	deleteFile(t, dir, fetchFileName)
-	waitForLog(t, logs, fsnotify.Remove.String(), 1, 5*time.Second)
+	for deadline := time.Now().Add(5 * time.Second); logs.FilterMessage("filepath event").FilterField(zap.String("op", fsnotify.Remove.String())).Len() == 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for the remove event")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // a non-atomic replace (delete then recreate) inside the re-add window is picked up by the retry
