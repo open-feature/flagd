@@ -211,6 +211,8 @@ func (fs *Sync) handleChmod(ctx context.Context, dataSync chan<- sync.DataSync, 
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		fs.Logger.Error("file has been deleted", zap.String("uri", fs.URI), zap.Error(err))
+		// the watched file is gone; forget it so a chmod after the path is recreated is not matched against it
+		fs.watched = nil
 		fs.sendDataSync(ctx, dataSync)
 		// the remove event may never arrive while another process holds the file open
 		restore.Reset(restoreWatchInterval)
@@ -226,6 +228,9 @@ func (fs *Sync) handleChmod(ctx context.Context, dataSync chan<- sync.DataSync, 
 		}
 		restore.Stop()
 		fs.sendDataSync(ctx, dataSync)
+	case err != nil:
+		// neither deleted nor stat-able (permissions, a parent path component replaced by a file); nothing to infer
+		fs.Logger.Warn("unable to stat file after chmod", zap.String("uri", fs.URI), zap.Error(err))
 	}
 }
 
