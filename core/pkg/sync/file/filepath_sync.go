@@ -179,7 +179,7 @@ func (fs *Sync) handleEvent(
 	return false
 }
 
-// handleRemove re-adds the watch after a remove event and syncs. It sends nothing once ctx is cancelled.
+// handleRemove re-adds the watch after a remove event and syncs. It skips the sync when ctx is cancelled during the re-add wait.
 func (fs *Sync) handleRemove(ctx context.Context, dataSync chan<- sync.DataSync, restore *time.Ticker, warned *bool) {
 	// K8s exposes config maps as symlinks.
 	// Updates cause a remove event, we need to re-add the watcher in this case.
