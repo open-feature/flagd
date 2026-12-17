@@ -25,6 +25,7 @@ import (
 // start
 
 const (
+	allowFileSourcesFlagName             = "allow-file-sources"
 	logFormatFlagName                    = "log-format"
 	managementPortFlagName               = "management-port"
 	portFlagName                         = "port"
@@ -41,12 +42,14 @@ func init() {
 	flags.StringP(logFormatFlagName, "z", "console", "Set the logging format, e.g. console or json")
 	flags.Duration(keepAliveMinTimeFlagName, 30*time.Second, "Minimum interval the flag sync gRPC server permits between client keepalive pings. Pings arriving more frequently than this are rejected with GOAWAY (ENHANCE_YOUR_CALM). Defaults to 30s.")
 	flags.Bool(keepAlivePermitWithoutStreamFlagName, true, "Permit clients of the flag sync gRPC server to send keepalive pings even when there is no active stream. Defaults to true.")
+	flags.Bool(allowFileSourcesFlagName, false, "Allow clients to subscribe to file: selectors, which makes the proxy read a local path chosen by the client. Only intended for debugging and load testing. Defaults to false.")
 
 	_ = viper.BindPFlag(logFormatFlagName, flags.Lookup(logFormatFlagName))
 	_ = viper.BindPFlag(managementPortFlagName, flags.Lookup(managementPortFlagName))
 	_ = viper.BindPFlag(portFlagName, flags.Lookup(portFlagName))
 	_ = viper.BindPFlag(keepAliveMinTimeFlagName, flags.Lookup(keepAliveMinTimeFlagName))
 	_ = viper.BindPFlag(keepAlivePermitWithoutStreamFlagName, flags.Lookup(keepAlivePermitWithoutStreamFlagName))
+	_ = viper.BindPFlag(allowFileSourcesFlagName, flags.Lookup(allowFileSourcesFlagName))
 }
 
 // startCmd represents the start command
@@ -76,7 +79,11 @@ var startCmd = &cobra.Command{
 
 		ctx, _ := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
-		syncStore := subscriptions.NewManager(ctx, logger)
+		allowFileSources := viper.GetBool(allowFileSourcesFlagName)
+		if allowFileSources {
+			logger.Warn("file: selectors are enabled, clients can make the proxy read any local file it has access to; do not use this outside of testing")
+		}
+		syncStore := subscriptions.NewManager(ctx, logger, subscriptions.WithFileSources(allowFileSources))
 		s := service.NewServer(ctx, logger, syncStore)
 
 		cfg := iService.Configuration{
