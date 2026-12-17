@@ -3,6 +3,7 @@ package cmd
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
@@ -143,4 +144,23 @@ func Test_getPort(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_otelReloadIntervalFlagIsBound(t *testing.T) {
+	flags := startCmd.Flags()
+	t.Cleanup(func() {
+		_ = flags.Set(otelReloadIntervalFlagName, time.Hour.String())
+		flags.Lookup(otelReloadIntervalFlagName).Changed = false
+		viper.Reset()
+		viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
+		viper.SetEnvPrefix("FLAGD")
+		bindFlags(flags)
+	})
+
+	viper.Reset()
+	bindFlags(flags)
+	assert.Equal(t, time.Hour, viper.GetDuration(otelReloadIntervalFlagName), "default should be used")
+
+	require.NoError(t, flags.Set(otelReloadIntervalFlagName, "5m"))
+	assert.Equal(t, 5*time.Minute, viper.GetDuration(otelReloadIntervalFlagName), "flag value should be used")
 }
