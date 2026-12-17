@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.15](https://github.com/open-feature/flagd/compare/flagd-proxy/v0.9.14...flagd-proxy/v0.9.15) (2026-12-17)
+
+
+### 🧹 Chore
+
+* **deps:** update module golang.org/x/net to v0.65.0 ([#2151](https://github.com/open-feature/flagd/issues/2151)) ([233ba28](https://github.com/open-feature/flagd/commit/233ba2809ea680fb266f0a123959135578f6a215))
+
 ## [0.9.14](https://github.com/open-feature/flagd/compare/flagd-proxy/v0.9.13...flagd-proxy/v0.9.14) (2026-11-17)
 
 
