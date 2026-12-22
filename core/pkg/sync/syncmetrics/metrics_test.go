@@ -232,3 +232,84 @@ func TestRecordFlagConfigReceived_RedactsSecretsInURI(t *testing.T) {
 		require.NotContains(t, kv.Value.AsString(), "SECRET_TOKEN", "query token leaked to attribute %q", kv.Key)
 	}
 }
+
+func TestRecordPollResult_NilSafe(t *testing.T) {
+	var r *Recorder
+	r.RecordPollResult(context.Background(), SourceBlob, testURI, "", ResultOK)
+	NewRecorder(nil).RecordPollResult(context.Background(), SourceBlob, testURI, "", ResultError)
+}
+
+func TestRecordPollResult_CountsByResult(t *testing.T) {
+	r, reader := newTestRecorder(t)
+	ctx := context.Background()
+
+	r.RecordPollResult(ctx, SourceBlob, testURI, "", ResultOK)
+	r.RecordPollResult(ctx, SourceBlob, testURI, "", ResultOK)
+	r.RecordPollResult(ctx, SourceBlob, testURI, "", ResultError)
+
+	rm := collect(t, reader)
+	counter := findMetric(rm, metricPoll)
+	require.NotNil(t, counter, "expected metric %s", metricPoll)
+	sum, ok := counter.Data.(metricdata.Sum[int64])
+	require.True(t, ok, "expected Counter -> Sum[int64]")
+	require.True(t, sum.IsMonotonic)
+	require.Len(t, sum.DataPoints, 2, "expected one series per result")
+
+	got := map[string]int64{}
+	for _, dp := range sum.DataPoints {
+		v, ok := dp.Attributes.Value(AttrResult)
+		require.True(t, ok, "expected %s attribute", AttrResult)
+		got[v.AsString()] = dp.Value
+	}
+	require.Equal(t, map[string]int64{ResultOK: 2, ResultError: 1}, got)
+}
+
+func TestRecordPollResult_EmitsDualAttributeSet(t *testing.T) {
+	r, reader := newTestRecorder(t)
+	r.RecordPollResult(context.Background(), SourceHTTP, testURI, testSelector, ResultOK)
+
+	counter := findMetric(collect(t, reader), metricPoll)
+	require.NotNil(t, counter)
+	set := counter.Data.(metricdata.Sum[int64]).DataPoints[0].Attributes
+
+	assertAttr(t, set, AttrLegacyProvider, SourceHTTP)
+	assertAttr(t, set, AttrLegacyURI, testURI)
+	assertAttr(t, set, AttrLegacySelector, testSelector)
+	assertAttr(t, set, AttrType, SourceHTTP)
+	assertAttr(t, set, AttrURI, testURI)
+	assertAttr(t, set, AttrSelector, testSelector)
+	assertAttr(t, set, AttrResult, ResultOK)
+}
+
+func TestRecordPollResult_OmitsSelectorAttributesWhenEmpty(t *testing.T) {
+	r, reader := newTestRecorder(t)
+	r.RecordPollResult(context.Background(), SourceBlob, testURI, "", ResultOK)
+
+	counter := findMetric(collect(t, reader), metricPoll)
+	require.NotNil(t, counter)
+	set := counter.Data.(metricdata.Sum[int64]).DataPoints[0].Attributes
+
+	_, hasLegacy := set.Value(AttrLegacySelector)
+	require.False(t, hasLegacy)
+	_, hasNew := set.Value(AttrSelector)
+	require.False(t, hasNew)
+	assertAttr(t, set, AttrType, SourceBlob)
+	assertAttr(t, set, AttrResult, ResultOK)
+}
+
+func TestRecordPollResult_RedactsSecretsInURI(t *testing.T) {
+	r, reader := newTestRecorder(t)
+	const secretURI = "https://user:hunter2@api.example.com/flags?token=SECRET_TOKEN"
+
+	r.RecordPollResult(context.Background(), SourceHTTP, secretURI, "", ResultError)
+
+	counter := findMetric(collect(t, reader), metricPoll)
+	require.NotNil(t, counter)
+	set := counter.Data.(metricdata.Sum[int64]).DataPoints[0].Attributes
+	assertAttr(t, set, AttrURI, "https://api.example.com/flags")
+	assertAttr(t, set, AttrLegacyURI, "https://api.example.com/flags")
+	for _, kv := range set.ToSlice() {
+		require.NotContains(t, kv.Value.AsString(), "hunter2")
+		require.NotContains(t, kv.Value.AsString(), "SECRET_TOKEN")
+	}
+}

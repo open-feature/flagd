@@ -43,6 +43,7 @@ const meterName = "github.com/open-feature/flagd/core/pkg/sync/syncmetrics"
 const (
 	metricFlagConfigReceived              = "feature_flag.flagd.sync.client.flag_config.received"
 	metricFlagConfigLastReceivedTimestamp = "feature_flag.flagd.sync.client.flag_config.last_received_timestamp"
+	metricPoll                            = "feature_flag.flagd.sync.client.poll"
 )
 
 // Attribute keys. Two sets are emitted on every data point so existing dashboards keep
@@ -62,6 +63,16 @@ const (
 	AttrSelector = "feature_flag.flagd.sync.selector"
 )
 
+// AttrResult is the outcome attribute on the poll counter. It is deliberately unprefixed,
+// like the server-side `reason` and `selector` attributes, and is not part of the dual set.
+const AttrResult = "result"
+
+// Poll outcomes recorded under AttrResult.
+const (
+	ResultOK    = "ok"
+	ResultError = "error"
+)
+
 // Recorder owns the universal client-side sync instruments. One instance is shared across
 // all sync providers in a flagd binary; providers pass their own source type / uri / selector
 // on each record call.
@@ -71,6 +82,7 @@ const (
 type Recorder struct {
 	flagConfigReceived    metric.Int64Counter
 	lastReceivedTimestamp metric.Int64Gauge
+	poll                  metric.Int64Counter
 }
 
 // NewRecorder builds a Recorder against the given MeterProvider. A nil MeterProvider falls
@@ -103,9 +115,18 @@ func NewRecorder(mp metric.MeterProvider) *Recorder {
 		metric.WithUnit("s"),
 	)
 
+	poll, _ := m.Int64Counter(
+		metricPoll,
+		metric.WithDescription(
+			"Total number of scheduled polls of a polling sync source, by result (ok or error). "+
+				"A poll is ok when it completes without error, including when the upstream "+
+				"configuration is unchanged. The initial fetch and forced re-syncs are not counted."),
+	)
+
 	return &Recorder{
 		flagConfigReceived:    received,
 		lastReceivedTimestamp: lastReceivedTs,
+		poll:                  poll,
 	}
 }
 
@@ -129,6 +150,18 @@ func (r *Recorder) RecordFlagConfigReceived(ctx context.Context, sourceType, uri
 	}
 }
 
+// RecordPollResult bumps the poll counter for one scheduled poll of a polling sync source.
+// result must be ResultOK or ResultError.
+//
+// Attributes: the same dual set as RecordFlagConfigReceived (selector omitted when empty)
+// plus `result`.
+func (r *Recorder) RecordPollResult(ctx context.Context, sourceType, uri, selector, result string) {
+	if r == nil || r.poll == nil {
+		return
+	}
+	r.poll.Add(ctx, 1, attributes(sourceType, uri, selector, attribute.String(AttrResult, result)))
+}
+
 // SanitizeURI strips userinfo, query, and fragment from a sync-source URI so
 // token- or credential-bearing URIs don't land as Prometheus attribute values.
 // Fails closed: any input url.Parse rejects returns "" rather than a partially
@@ -150,7 +183,7 @@ func SanitizeURI(raw string) string {
 // attributes builds the dual attribute set for a sync-source observation. Kept as a
 // free function (not a method) so it's cheap to test in isolation without wiring a full
 // Recorder.
-func attributes(sourceType, uri, selector string) metric.MeasurementOption {
+func attributes(sourceType, uri, selector string, extra ...attribute.KeyValue) metric.MeasurementOption {
 	safeURI := SanitizeURI(uri)
 	kvs := make([]attribute.KeyValue, 0, 6)
 	kvs = append(kvs,
@@ -165,5 +198,6 @@ func attributes(sourceType, uri, selector string) metric.MeasurementOption {
 			attribute.String(AttrSelector, selector),
 		)
 	}
+	kvs = append(kvs, extra...)
 	return metric.WithAttributes(kvs...)
 }

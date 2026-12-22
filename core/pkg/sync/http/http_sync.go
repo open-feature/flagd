@@ -140,9 +140,14 @@ func (hs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 
 	hs.poller.Start(ctx, func() {
 		hs.logger.Debug(fmt.Sprintf("fetching configuration from %s", hs.uri))
+		pollResult := syncmetrics.ResultOK
+		defer func() {
+			hs.syncMetricsRecorder.RecordPollResult(ctx, syncmetrics.SourceHTTP, hs.uri, "", pollResult)
+		}()
 		previousBodySHA := hs.lastBodySHA
 		body, noChange, err := hs.fetchBody(ctx, false)
 		if err != nil {
+			pollResult = syncmetrics.ResultError
 			hs.logger.Error(fmt.Sprintf("error fetching: %s", err.Error()))
 			return
 		}

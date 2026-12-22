@@ -73,9 +73,13 @@ func (hs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 
 	hs.Poller.Start(ctx, func() {
 		err := hs.sync(ctx, dataSync, false)
+		result := syncmetrics.ResultOK
 		if err != nil {
+			result = syncmetrics.ResultError
 			hs.Logger.Warn(fmt.Sprintf("sync failed: %v", err))
 		}
+		hs.SyncMetricsRecorder.RecordPollResult(
+			ctx, syncmetrics.SourceBlob, bloburi.Join(hs.Bucket, hs.Object), "", result)
 	})
 
 	return nil
