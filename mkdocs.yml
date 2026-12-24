@@ -41,6 +41,7 @@ theme:
 extra_css:
   - assets/extra.css
   - assets/home.css
+# home.js is generated from docs-app; see 'make docs-app-publish'
 extra_javascript:
   - path: assets/home.js
     type: module

@@ -1,11 +1,13 @@
 {
-  "name": "flagd-playground",
+  "name": "flagd-docs-app",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && npm run build:playground && npm run build:home",
+    "build:playground": "vite build",
+    "build:home": "vite build --config vite.home.config.ts",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
   },

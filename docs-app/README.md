@@ -1,21 +1,26 @@
-# flagd playground
+# flagd docs app
 
-The flagd playground is an application designed to test the behavior of flagd.
-It allows users to define flags and experiment with various inputs to understand how flagd responds.
-This tool is particularly useful for developers and testers who are working with flagd in their projects and need a simple and effective way to validate their flag definitions.
+JavaScript for [flagd.dev](https://flagd.dev), built from one package so everything shares the same `@openfeature/flagd-core` version:
+
+- **Playground** (`src/main.tsx`): an application for testing flagd's behavior.
+  It allows users to define flags and experiment with various inputs to understand how flagd responds.
+  Published to `docs/playground/playground.js`.
+- **Homepage rollout demo** (`src/home.ts`): the "Roll out by editing a line" slider on the homepage.
+  Published to `docs/assets/home.js`.
 
 ## Development
 
 ### Getting Started
 
-To get started with the development of the flagd playground, you'll need to have Node.js installed on your machine.
+You'll need to have Node.js installed on your machine.
 
 1. Install [Node.js](https://nodejs.org/en/download/) version 18 or newer.
-1. From the root of the project, run `make playground-dev`.
+1. From the root of the project, run `make docs-app-dev`.
 1. Open your browser and navigate to [http://localhost:5173/](http://localhost:5173/);
 
 > [!NOTE]
-> This page is mostly unstyled because it inherits the styles from Mkdocs Material.
+> The dev server runs the playground only, and it's mostly unstyled because it inherits the styles from Mkdocs Material.
+> To work on the homepage demo, publish it (see below) and run the docs site with `mkdocs serve`.
 
 ### Add a new scenario
 
@@ -28,13 +33,13 @@ A new scenario can be added to the playground by following these steps:
 > [!NOTE]
 > Make sure to update the docs once you're ready. This does not happen automatically! Please see below for more information.
 
-### Adding Playground to the Docs
+### Publishing to the Docs
 
-Adding the playground app to the docs can be done by running the following command from the root of the project:
+Build both outputs and copy them to the docs by running the following command from the root of the project:
 
 ```bash
-make make playground-publish
+make docs-app-publish
 ```
 
 > [!NOTE]
-> This will build the app and copy the output to the docs.
+> Bumping `@openfeature/flagd-core` (or any other dependency) only takes effect on the site after publishing.
