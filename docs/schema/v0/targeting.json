@@ -13,6 +13,15 @@
     },
     {
       "$ref": "#/definitions/anyRule"
+    },
+    {
+      "$ref": "#/definitions/resolveRule"
+    },
+    {
+      "$ref": "#/definitions/terminalIfRule"
+    },
+    {
+      "$ref": "#/definitions/terminalFractionalRule"
     }
   ],
   "definitions": {
@@ -23,7 +32,7 @@
           "type": "null"
         },
         {
-          "description": "When returned from rules, booleans are converted to strings (\"true\"/\"false\"), and used to as keys to retrieve the associated value from the \"variants\" object. Be sure that the returned string is present as a key in the variants!",
+          "description": "When returned from rules, booleans are coerced to strings (\"true\"/\"false\"), and used as keys to retrieve the associated value from the \"variants\" object. Be sure that the returned string is present as a key in the variants!",
           "type": "boolean"
         },
         {
@@ -63,7 +72,7 @@
             },
             {
               "type": "array",
-              "$comment": "this is to support the form of var with a default... there seems to be a bug here, where ajv gives a warning (not an error) because maxItems doesn't equal the number of entries in items, though this is valid in this case",
+              "$comment": "this is to support the form of var with a default. ajv strict mode (strictTuples) warns about tuple-form items unless minItems and maxItems both equal the tuple length (or additionalItems is false); the length is intentionally variable here, so the warning is expected and harmless.",
               "minItems": 1,
               "items": [
                 {
@@ -117,7 +126,8 @@
           "type": "array",
           "items": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 0
             },
             {
               "type": "array",
@@ -129,13 +139,91 @@
         }
       }
     },
-    "binaryOrTernaryOp": {
+    "scalarArg": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/ruleArg"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "scalarUnaryOrBinaryOp": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/definitions/scalarArg"
+      }
+    },
+    "scalarBinaryOp": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/definitions/scalarArg"
+      }
+    },
+    "scalarBinaryOrTernaryOp": {
       "type": "array",
       "minItems": 2,
       "maxItems": 3,
       "items": {
-        "$ref": "#/definitions/args"
+        "$ref": "#/definitions/scalarArg"
       }
+    },
+    "scalarVariadicOp": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/scalarArg"
+      }
+    },
+    "integerArg": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/ruleArg"
+        },
+        {
+          "type": "integer"
+        }
+      ]
+    },
+    "substrOp": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": [
+        {
+          "title": "Source",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/ruleArg"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "title": "Start",
+          "$ref": "#/definitions/integerArg"
+        },
+        {
+          "title": "Length",
+          "$ref": "#/definitions/integerArg"
+        }
+      ]
     },
     "binaryOrTernaryRule": {
       "type": "object",
@@ -144,15 +232,15 @@
         "substr": {
           "title": "Substring Operation",
           "description": "Get a portion of a string. Give a positive start position to return everything beginning at that index. Give a negative start position to work backwards from the end of the string, then return everything. Give a positive length to express how many characters to return.",
-          "$ref": "#/definitions/binaryOrTernaryOp"
+          "$ref": "#/definitions/substrOp"
         },
         "<": {
           "title": "Less-Than/Between Operation. Can be used to test that one value is between two others.",
-          "$ref": "#/definitions/binaryOrTernaryOp"
+          "$ref": "#/definitions/scalarBinaryOrTernaryOp"
         },
         "<=": {
           "title": "Less-Than-Or-Equal-To/Between Operation. Can be used to test that one value is between two others.",
-          "$ref": "#/definitions/binaryOrTernaryOp"
+          "$ref": "#/definitions/scalarBinaryOrTernaryOp"
         }
       }
     },
@@ -164,6 +252,53 @@
         "$ref": "#/definitions/args"
       }
     },
+    "iterativeOp": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": [
+        {
+          "$ref": "#/definitions/args"
+        },
+        {
+          "title": "Condition",
+          "description": "The test applied to each array element; a rule, reference, or boolean.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/ruleArg"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        }
+      ]
+    },
+    "inOp": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": [
+        {
+          "$ref": "#/definitions/args"
+        },
+        {
+          "title": "Haystack",
+          "description": "The string or array to search; a string, array, rule, or reference.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/ruleArg"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ]
+        }
+      ]
+    },
     "binaryRule": {
       "title": "Binary Operation",
       "description": "Any primitive JSONLogic operation with 2 operands.",
@@ -171,6 +306,7 @@
       "additionalProperties": false,
       "properties": {
         "if": {
+          "$comment": "no resolve here; this if may be consumed. see terminalIfRule for the version used in terminal positions.",
           "title": "If Operator",
           "description": "The if statement takes 1 or more arguments: a condition (\"if\"), what to do if its true (\"then\", optional, defaults to returning true), and what to do if its false (\"else\", optional, defaults to returning false). Note that the else condition can be used as an else-if statement by adding additional arguments.",
           "$ref": "#/definitions/variadicOp"
@@ -197,20 +333,20 @@
         },
         ">": {
           "title": "Greater-Than Operation",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/scalarBinaryOp"
         },
         ">=": {
           "title": "Greater-Than-Or-Equal-To Operation",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/scalarBinaryOp"
         },
         "%": {
           "title": "Modulo Operation",
           "description": "Finds the remainder after the first argument is divided by the second argument.",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/scalarBinaryOp"
         },
         "/": {
           "title": "Division Operation",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/scalarBinaryOp"
         },
         "map": {
           "title": "Map Operation",
@@ -220,27 +356,27 @@
         "filter": {
           "title": "Filter Operation",
           "description": "Keep only elements of the array that pass a test. Note, that inside the logic being used to filter, var operations are relative to the array element being worked on.",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/iterativeOp"
         },
         "all": {
           "title": "All Operation",
           "description": "Perform a test on each member of that array, returning true if all pass. Inside the test code, var operations are relative to the array element being tested.",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/iterativeOp"
         },
         "none": {
           "title": "None Operation",
           "description": "Perform a test on each member of that array, returning true if none pass. Inside the test code, var operations are relative to the array element being tested.",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/iterativeOp"
         },
         "some": {
           "title": "Some Operation",
           "description": "Perform a test on each member of that array, returning true if some pass. Inside the test code, var operations are relative to the array element being tested.",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/iterativeOp"
         },
         "in": {
           "title": "In Operation",
           "description": "If the second argument is an array, tests that the first argument is a member of the array.",
-          "$ref": "#/definitions/binaryOp"
+          "$ref": "#/definitions/inOp"
         }
       }
     },
@@ -257,26 +393,6 @@
           "items": {
             "$ref": "#/definitions/args"
           }
-        }
-      }
-    },
-    "associativeOp": {
-      "type": "array",
-      "minItems": 2,
-      "items": {
-        "$ref": "#/definitions/args"
-      }
-    },
-    "associativeRule": {
-      "title": "Mathematically Associative Operation",
-      "description": "Operation applicable to 2 or more parameters.",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "*": {
-          "title": "Multiplication Operation",
-          "description": "Multiplication; associative, will accept and unlimited amount of arguments.",
-          "$ref": "#/definitions/associativeOp"
         }
       }
     },
@@ -338,21 +454,26 @@
         "+": {
           "title": "Addition Operation",
           "description": "Addition; associative, will accept and unlimited amount of arguments.",
-          "$ref": "#/definitions/variadicOp"
+          "$ref": "#/definitions/scalarVariadicOp"
+        },
+        "*": {
+          "title": "Multiplication Operation",
+          "description": "Multiplication; associative, will accept and unlimited amount of arguments.",
+          "$ref": "#/definitions/scalarVariadicOp"
         },
         "-": {
           "title": "Subtraction Operation",
-          "$ref": "#/definitions/variadicOp"
+          "$ref": "#/definitions/scalarUnaryOrBinaryOp"
         },
         "max": {
           "title": "Maximum Operation",
           "description": "Return the maximum from a list of values.",
-          "$ref": "#/definitions/variadicOp"
+          "$ref": "#/definitions/scalarVariadicOp"
         },
         "min": {
           "title": "Minimum Operation",
           "description": "Return the minimum from a list of values.",
-          "$ref": "#/definitions/variadicOp"
+          "$ref": "#/definitions/scalarVariadicOp"
         },
         "merge": {
           "title": "Merge Operation",
@@ -372,7 +493,7 @@
           "type": "string"
         },
         {
-          "$ref": "#/definitions/anyRule"
+          "$ref": "#/definitions/ruleArg"
         }
       ]
     },
@@ -455,13 +576,14 @@
       }
     },
     "fractionalWeightArg": {
+      "$comment": "no resolve in the variant here; this fractional may be consumed. see terminalFractionalWeightArg. ajv strict mode (strictTuples) warns about tuple-form items unless minItems and maxItems both equal the tuple length (or additionalItems is false); the length is intentionally variable here, so the warning is expected and harmless.",
       "description": "Distribution for all possible variants, with their associated weighting.",
       "type": "array",
       "minItems": 1,
       "maxItems": 2,
       "items": [
         {
-          "description": "If this bucket is randomly selected, this JSONLogic will be evaluated, and the result will be used as the variant key to return from the variants map.",
+          "description": "The variant for this bucket. Every bucket's variant is evaluated; the result from the selected bucket is used as the variant key to return from the variants map.",
           "$ref": "#/definitions/args"
         },
         {
@@ -481,7 +603,7 @@
     "fractionalOp": {
       "type": "array",
       "minItems": 1,
-      "$comment": "there seems to be a bug here, where ajv gives a warning (not an error) because maxItems doesn't equal the number of entries in items, though this is valid in this case",
+      "$comment": "ajv strict mode (strictTuples) warns about tuple-form items unless minItems and maxItems both equal the tuple length (or additionalItems is false); the length is intentionally variable here, so the warning is expected and harmless.",
       "items": [
         {
           "description": "Bucketing value used in pseudorandom assignment; should be a string that is unique and stable for each subject of flag evaluation. Defaults to a concatenation of the flagKey and targetingKey.",
@@ -535,13 +657,253 @@
         }
       }
     },
-    "args": {
+    "terminalResultArg": {
+      "$comment": "a terminal position is one whose value becomes the final targeting result. if/fractional are terminal when they're: 1) the root, 2) in a then/else branch of a terminal if, or 3) in a bucket variant of a terminal fractional. this definition is what makes that recursive. anyOf, not oneOf: a plain if/fractional matches both args and the terminal rule, and oneOf would reject it when it's mixed with resolve.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/args"
+        },
+        {
+          "$ref": "#/definitions/resolveRule"
+        },
+        {
+          "$ref": "#/definitions/terminalIfRule"
+        },
+        {
+          "$ref": "#/definitions/terminalFractionalRule"
+        }
+      ]
+    },
+    "terminalIfRule": {
+      "$comment": "if whose then/else branches are terminal, so resolve is accepted there; the anyRule if uses plain args, so resolve is rejected when the if is consumed (e.g. inside ==). the first condition (index 0) uses plain args, unless it's the only argument, which JSON Logic returns as the result. else-if conditions (index 2, 4, ...) can't be told apart from branches, so they aren't enforced.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "if": {
+          "title": "If Operator",
+          "description": "The if statement takes 1 or more arguments: a condition (\"if\"), what to do if its true (\"then\", optional, defaults to returning true), and what to do if its false (\"else\", optional, defaults to returning false). Note that the else condition can be used as an else-if statement by adding additional arguments. The \"then\" and \"else\" results may also be a \"resolve\". The first condition can't be a \"resolve\", unless it's the only argument (which is returned as the result).",
+          "type": "array",
+          "minItems": 1,
+          "anyOf": [
+            {
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/definitions/terminalResultArg"
+              }
+            },
+            {
+              "$comment": "ajv strict mode (strictTuples) warns about tuple-form items unless minItems and maxItems both equal the tuple length (or additionalItems is false); the length is intentionally variable here, so the warning is expected and harmless.",
+              "minItems": 2,
+              "items": [
+                {
+                  "$ref": "#/definitions/args"
+                }
+              ],
+              "additionalItems": {
+                "$ref": "#/definitions/terminalResultArg"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "terminalFractionalWeightArg": {
+      "$comment": "ajv strict mode (strictTuples) warns about tuple-form items unless minItems and maxItems both equal the tuple length (or additionalItems is false); the length is intentionally variable here, so the warning is expected and harmless.",
+      "description": "Distribution for all possible variants, with their associated weighting. The variant may also be a \"resolve\".",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": [
+        {
+          "description": "The variant for this bucket. Every bucket's variant is evaluated; the result from the selected bucket is used as the variant key to return from the variants map.",
+          "$ref": "#/definitions/terminalResultArg"
+        },
+        {
+          "description": "Weighted distribution for this variant key. Must be a non-negative integer. Can be a JSONLogic expression that evaluates to a number (e.g. for time-based progressive rollouts); computed negative weights are clamped to 0 at evaluation time. The total weight sum across all variants must not exceed 2,147,483,647.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/anyRule"
+            }
+          ]
+        }
+      ]
+    },
+    "terminalFractionalOp": {
+      "type": "array",
+      "minItems": 1,
+      "$comment": "ajv strict mode (strictTuples) warns about tuple-form items unless minItems and maxItems both equal the tuple length (or additionalItems is false); the length is intentionally variable here, so the warning is expected and harmless.",
+      "items": [
+        {
+          "description": "Bucketing value used in pseudorandom assignment; should be a string that is unique and stable for each subject of flag evaluation. Defaults to a concatenation of the flagKey and targetingKey.",
+          "$ref": "#/definitions/anyRule"
+        },
+        {
+          "$ref": "#/definitions/terminalFractionalWeightArg"
+        },
+        {
+          "$ref": "#/definitions/terminalFractionalWeightArg"
+        }
+      ],
+      "additionalItems": {
+        "$ref": "#/definitions/terminalFractionalWeightArg"
+      }
+    },
+    "terminalFractionalShorthandOp": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/terminalFractionalWeightArg"
+      }
+    },
+    "terminalFractionalRule": {
+      "$comment": "fractional whose bucket variants are terminal, so resolve is accepted there; the bucketing value and weights are consumed, so they stay anyRule. the anyRule fractional uses plain args for variants, so resolve is rejected when the fractional is consumed (e.g. inside ==).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fractional": {
+          "title": "Fractional Operation",
+          "description": "Deterministic, pseudorandom fractional distribution. Bucket variants may also be a \"resolve\".",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/terminalFractionalOp"
+            },
+            {
+              "$ref": "#/definitions/terminalFractionalShorthandOp"
+            }
+          ]
+        }
+      }
+    },
+    "resolveRule": {
+      "$comment": "deliberately not part of anyRule, so resolve is rejected anywhere its result would be consumed (e.g. inside == or cat). the schema is the only place position is checked; implementations don't re-check, so cases the schema can't enforce (else-if conditions, $ref) are undefined behavior.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resolve"
+      ],
+      "properties": {
+        "resolve": {
+          "$comment": "ajv strict mode (strictTuples) warns about tuple-form items unless minItems and maxItems both equal the tuple length (or additionalItems is false); the length is intentionally variable here, so the warning is expected and harmless.",
+          "title": "Resolve Operation",
+          "description": "Terminates targeting with a variant, and optionally a custom reason and metadata for the branch that fired. Only valid as the whole targeting rule, as a result of an \"if\", or as a \"fractional\" bucket variant.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": [
+            {
+              "$comment": "literal numbers are rejected, but the schema can't check the type of a computed variant, so implementations coerce whatever it returns (numbers included, undefined behavior), like plain targeting results.",
+              "description": "The variant key to resolve; equivalent to returning the plain string. Be sure that the variant is present as a key in the variants!",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "description": "Booleans are coerced to strings (\"true\"/\"false\"), and used as keys to retrieve the associated value from the \"variants\" object.",
+                  "type": "boolean"
+                },
+                {
+                  "description": "A null variant falls back like a plain null result, to the \"defaultVariant\", or to the code default if there is none.",
+                  "type": "null"
+                },
+                {
+                  "description": "Computed variants are coerced like plain targeting results; booleans become \"true\"/\"false\", and the behavior of numbers is not defined.",
+                  "$ref": "#/definitions/anyRule"
+                }
+              ]
+            },
+            {
+              "description": "Optional free-form reason, replacing the reason the equivalent plain result would report. A null reason keeps it. Standard reasons are allowed, but never change the outcome.",
+              "oneOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/anyRule"
+                }
+              ]
+            },
+            {
+              "description": "Optional metadata as [key, value] pairs, merged over flag set and flag metadata (rule values win). \"details\" is a well-known key, explaining why this branch fired. The list and each pair may also be a JSONLogic expression.",
+              "oneOf": [
+                {
+                  "$ref": "#/definitions/anyRule"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/definitions/anyRule"
+                      },
+                      {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": [
+                          {
+                            "$comment": "reserved names are only checked for literal keys; a computed key can't be checked here.",
+                            "description": "Metadata key; may also be a JSONLogic expression. \"flagSetId\" and \"version\" are reserved for flag set metadata and can't be overridden; computed keys are not checked for reserved names.",
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "not": {
+                                  "enum": [
+                                    "flagSetId",
+                                    "version"
+                                  ]
+                                }
+                              },
+                              {
+                                "$ref": "#/definitions/anyRule"
+                              }
+                            ]
+                          },
+                          {
+                            "oneOf": [
+                              {
+                                "type": [
+                                  "string",
+                                  "number",
+                                  "boolean"
+                                ]
+                              },
+                              {
+                                "$ref": "#/definitions/anyRule"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "ruleArg": {
       "oneOf": [
         {
           "$ref": "#/definitions/reference"
         },
         {
           "$ref": "#/definitions/anyRule"
+        }
+      ]
+    },
+    "args": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/ruleArg"
         },
         {
           "$ref": "#/definitions/primitive"
@@ -564,9 +926,6 @@
         },
         {
           "$ref": "#/definitions/binaryOrTernaryRule"
-        },
-        {
-          "$ref": "#/definitions/associativeRule"
         },
         {
           "$ref": "#/definitions/unaryRule"
