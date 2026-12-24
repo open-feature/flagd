@@ -41,6 +41,9 @@ theme:
 extra_css:
   - assets/extra.css
   - assets/home.css
+extra_javascript:
+  - path: assets/home.js
+    type: module
 
 docs_dir: docs
 repo_url: https://github.com/open-feature/flagd
