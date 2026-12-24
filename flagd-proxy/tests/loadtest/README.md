@@ -15,10 +15,10 @@ This go module contains a profiling tool for the `flagd-proxy`. Starting `n` wat
 
 ## Example
 
-run the flagd-proxy locally (from the project root):
+run the flagd-proxy locally (from the project root), with `file:` selectors enabled:
 
 ```sh
-go run flagd-proxy/main.go start --port 8080
+go run flagd-proxy/main.go start --port 8080 --allow-file-sources
 ```
 
 run the flagd-proxy-profiler (from the project root):

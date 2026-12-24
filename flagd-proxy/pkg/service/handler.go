@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"buf.build/gen/go/open-feature/flagd/grpc/go/flagd/sync/v1/syncv1grpc"
@@ -11,7 +12,18 @@ import (
 	"github.com/open-feature/flagd/core/pkg/logger"
 	"github.com/open-feature/flagd/core/pkg/sync"
 	"github.com/open-feature/flagd/flagd-proxy/pkg/service/subscriptions"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+// syncStoreError converts an error from the sync store into the error returned to the client. A rejected selector
+// is reported as InvalidArgument, so clients can tell a bad request apart from a failure on the proxy side.
+func syncStoreError(err error, msg string) error {
+	if errors.Is(err, subscriptions.ErrInvalidSelector) {
+		return status.Error(codes.InvalidArgument, err.Error())
+	}
+	return fmt.Errorf("%s: %w", msg, err)
+}
 
 type handler struct {
 	syncv1grpc.UnimplementedFlagSyncServiceServer
@@ -29,7 +41,10 @@ func (nh *handler) SyncFlags(
 	defer cancel()
 	errChan := make(chan error)
 	dataSync := make(chan sync.DataSync)
-	nh.syncStore.RegisterSubscription(ctx, request.GetSelector(), request, dataSync, errChan) //nolint:staticcheck // deprecated selector kept for backwards compat
+	err := nh.syncStore.RegisterSubscription(ctx, request.GetSelector(), request, dataSync, errChan) //nolint:staticcheck // deprecated selector kept for backwards compat
+	if err != nil {
+		return syncStoreError(err, "error registering subscription")
+	}
 	for {
 		select {
 		case e := <-errChan:
@@ -54,7 +69,7 @@ func (nh *handler) FetchAllFlags(
 ) (*syncv12.FetchAllFlagsResponse, error) {
 	data, err := nh.syncStore.FetchAllFlags(ctx, request, request.GetSelector()) //nolint:staticcheck // deprecated selector kept for backwards compat
 	if err != nil {
-		return &syncv12.FetchAllFlagsResponse{}, fmt.Errorf("error fetching all flags from sync store: %w", err)
+		return &syncv12.FetchAllFlagsResponse{}, syncStoreError(err, "error fetching all flags from sync store")
 	}
 
 	return &syncv12.FetchAllFlagsResponse{
@@ -79,7 +94,7 @@ func (l *oldHandler) FetchAllFlags(ctx context.Context, req *syncv1.FetchAllFlag
 ) {
 	data, err := l.syncStore.FetchAllFlags(ctx, req, req.GetSelector())
 	if err != nil {
-		return &syncv1.FetchAllFlagsResponse{}, fmt.Errorf("error fetching all flags from sync store: %w", err)
+		return &syncv1.FetchAllFlagsResponse{}, syncStoreError(err, "error fetching all flags from sync store")
 	}
 
 	return &syncv1.FetchAllFlagsResponse{
@@ -96,7 +111,9 @@ func (l *oldHandler) SyncFlags(
 	defer cancel()
 	errChan := make(chan error)
 	dataSync := make(chan sync.DataSync)
-	l.syncStore.RegisterSubscription(ctx, req.GetSelector(), req, dataSync, errChan)
+	if err := l.syncStore.RegisterSubscription(ctx, req.GetSelector(), req, dataSync, errChan); err != nil {
+		return syncStoreError(err, "error registering subscription")
+	}
 	for {
 		select {
 		case e := <-errChan:

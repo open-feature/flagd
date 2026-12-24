@@ -58,3 +58,17 @@ spec:
 ```
 
 Once deployed, the client flagd instance will receive almost instant flag configuration change events.
+
+## Selectors
+
+By default, flagd-proxy only accepts selectors in the form `core.openfeature.dev/NAMESPACE/NAME`.
+Requests with any other selector are rejected with an `InvalidArgument` error, before a sync is started.
+
+A `file:` selector makes the proxy read a local path chosen by the client, so it is disabled by default.
+For debugging and load testing, start the proxy with `--allow-file-sources` to accept `file:` selectors:
+
+```sh
+flagd-proxy start --allow-file-sources
+```
+
+Do not enable `--allow-file-sources` in production deployments.
