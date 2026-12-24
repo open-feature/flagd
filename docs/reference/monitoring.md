@@ -115,6 +115,7 @@ Recorded on every sync provider (`grpc`, `http`, `file`, `kubernetes`, `blob`) e
 
 - `feature_flag.flagd.sync.client.flag_config.received` - Total number of flag-configuration payloads received from a sync source and handed off downstream. Does not imply the evaluator successfully applied the payload to its store.
 - `feature_flag.flagd.sync.client.flag_config.last_received_timestamp` - Unix timestamp (seconds) of the most recent flag-configuration payload received. Query staleness as `time() - <value>`.
+- `feature_flag.flagd.sync.client.poll` (`http` and `blob` only) - Total number of scheduled polls of a polling sync source, by `result`. A poll is `ok` when it completes without error, including when the upstream configuration is unchanged. The initial fetch and forced re-syncs are not counted. A sustained rate of `error` polls means flagd is failing to refresh flags from that source.
 - `feature_flag.flagd.sync.client.stream.active` (gRPC only) - 1 while a SyncFlags stream is open, 0 when disconnected.
 - `feature_flag.flagd.sync.client.stream.reconnects` (gRPC only) - Total number of successful sync stream reconnections after an initial failure. Steady growth indicates upstream flapping.
 
@@ -131,6 +132,10 @@ OTel-aligned keys (recommended for new dashboards):
 - `feature_flag.flagd.sync.type` - same as `flagd.sync.provider`
 - `feature_flag.flagd.sync.uri` - same as `flagd.sync.uri` (also sanitized)
 - `feature_flag.flagd.sync.selector` - same as `flagd.sync.selector`
+
+Additional attribute, emitted only on `feature_flag.flagd.sync.client.poll`:
+
+- `result` - poll outcome: `ok` or `error`
 
 ## Traces
 

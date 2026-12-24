@@ -12,14 +12,19 @@ import (
 	"path/filepath"
 	"strings"
 	stdsync "sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/open-feature/flagd/core/pkg/logger"
 	"github.com/open-feature/flagd/core/pkg/sync"
 	syncmock "github.com/open-feature/flagd/core/pkg/sync/http/mock"
+	"github.com/open-feature/flagd/core/pkg/sync/syncmetrics"
 	synctesting "github.com/open-feature/flagd/core/pkg/sync/testing"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
+	msdk "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
@@ -864,4 +869,63 @@ func TestHTTPSync_OAuthFolderSecrets(t *testing.T) {
 	}
 	require.Equal(t, secretClientID_new, oauthMock.lastParams.Get("client_id"))
 	require.Equal(t, secretClientSecret_new, oauthMock.lastParams.Get("client_secret"))
+}
+
+func TestHTTPSync_RecordsPollResult(t *testing.T) {
+	reader := msdk.NewManualReader()
+	recorder := syncmetrics.NewRecorder(msdk.NewMeterProvider(msdk.WithReader(reader)))
+
+	var fail atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if fail.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"flags":{}}`))
+	}))
+	defer srv.Close()
+
+	mockPoller := synctesting.NewMockPoller()
+	hs := &Sync{
+		uri:                 srv.URL + "/flags",
+		client:              srv.Client(),
+		poller:              mockPoller,
+		logger:              logger.NewLogger(nil, false),
+		syncMetricsRecorder: recorder,
+	}
+	ch := make(chan sync.DataSync, 1)
+	require.NoError(t, hs.Sync(context.Background(), ch))
+	<-ch
+
+	counts := func() map[string]int64 {
+		var rm metricdata.ResourceMetrics
+		require.NoError(t, reader.Collect(context.Background(), &rm))
+		out := map[string]int64{}
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				if m.Name != "feature_flag.flagd.sync.client.poll" {
+					continue
+				}
+				for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+					v, _ := dp.Attributes.Value(attribute.Key(syncmetrics.AttrResult))
+					out[v.AsString()] = dp.Value
+				}
+			}
+		}
+		return out
+	}
+
+	require.Empty(t, counts(), "the initial fetch must not be counted")
+
+	mockPoller.Tick() // unchanged body
+	require.Equal(t, map[string]int64{syncmetrics.ResultOK: 1}, counts())
+
+	fail.Store(true)
+	mockPoller.Tick()
+	require.Equal(t, map[string]int64{syncmetrics.ResultOK: 1, syncmetrics.ResultError: 1}, counts())
+
+	fail.Store(false)
+	mockPoller.Tick()
+	require.Equal(t, map[string]int64{syncmetrics.ResultOK: 2, syncmetrics.ResultError: 1}, counts())
 }
