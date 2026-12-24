@@ -64,7 +64,10 @@ func parseEvaluatedResolve(values any) (*resolveResult, error) {
 		if !ok {
 			return nil, errors.New("resolve reason must be a string or null")
 		}
-		parsed.reason = &reason
+		// an empty reason keeps the default reason, like a missing or null one
+		if reason != "" {
+			parsed.reason = &reason
+		}
 	}
 
 	if len(args) == 3 && args[2] != nil {
