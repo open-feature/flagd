@@ -54,6 +54,21 @@ func TestResolveEvaluation(t *testing.T) {
 			variant: "blue",
 			reason:  "ALLOWLIST",
 		},
+		"empty reason keeps targeting match": {
+			flags:   resolveFlag(`{"resolve": ["blue", ""]}`),
+			flagKey: "color",
+			value:   "#0000FF",
+			variant: "blue",
+			reason:  model.TargetingMatchReason,
+		},
+		"computed empty reason keeps targeting match": {
+			flags:   resolveFlag(`{"resolve": ["blue", {"var": "reason"}]}`),
+			flagKey: "color",
+			context: map[string]any{"reason": ""},
+			value:   "#0000FF",
+			variant: "blue",
+			reason:  model.TargetingMatchReason,
+		},
 		"null reason keeps targeting match and merges metadata": {
 			flags:   resolveFlag(`{"resolve": ["green", null, [["details", "pilot"]]]}`),
 			flagKey: "color",
@@ -397,6 +412,9 @@ func TestResolveNullVariant(t *testing.T) {
 		"null variant with defaultVariant and reason": {
 			flags:   resolveFlag(`{"resolve": [null, "OFF_BY_POLICY", [["details", "rule"]]]}`),
 			variant: "yellow", value: "#FFFF00", reason: "OFF_BY_POLICY", details: "rule",
+		},
+		"null variant with empty reason keeps default": {
+			flags: resolveFlag(`{"resolve": [null, ""]}`), variant: "yellow", value: "#FFFF00", reason: model.DefaultReason,
 		},
 		"plain null without defaultVariant": {
 			flags: noDefaultFlag(`null`), value: "default", reason: model.DefaultReason,
