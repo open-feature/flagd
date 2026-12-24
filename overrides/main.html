@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block tabs %}
+  {% if page.is_homepage %}
+    {% include "partials/home.html" %}
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  {% if not page.is_homepage %}{{ super() }}{% endif %}
+{% endblock %}

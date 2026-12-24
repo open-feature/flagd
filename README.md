@@ -3,7 +3,7 @@
   <img src="images/flagD.png" width="350px;" >
 </h1>
 
-<h2 align="center">A feature flag daemon with a Unix philosophy.</h2>
+<h2 align="center">Feature flags, without the feature flag platform.</h2>
 
 <p align="center">
   <a href="https://github.com/open-feature/flagd/actions">
@@ -21,7 +21,7 @@
 
 ## What's flagd?
 
-flagd is a feature flag daemon with a Unix philosophy. Think of it as a ready-made, open source, OpenFeature-compliant feature flag backend system.
+flagd is a set of composable building blocks for feature flags, centered on a fast, portable evaluation engine. Think of it as a ready-made, open source, OpenFeature-compliant feature flag backend system.
 
 ## Features
 
