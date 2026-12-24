@@ -1,5 +1,5 @@
 [Unit]
-Description="A feature flag daemon with a Unix philosophy"
+Description="flagd: feature flags, without the feature flag platform"
 
 [Service]
 User=root

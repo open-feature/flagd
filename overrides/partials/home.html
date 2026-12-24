@@ -1,0 +1,67 @@
+<div class="home-home">
+  <section class="home-hero">
+    <div class="home-wrap home-split">
+      <div>
+        <div class="home-eyebrow">OpenFeature &middot; CNCF</div>
+        <h1>Feature flags, without the feature flag platform.</h1>
+        <p class="lead">flagd is a small, open source flag evaluation engine. Point it at your flag definitions in git, a bucket, or Kubernetes, and evaluate them from any language with OpenFeature.</p>
+        <div class="home-cta">
+          <a class="home-btn primary" href="{{ 'quick-start/' | url }}">Get started in 5 minutes</a>
+          <a class="home-btn" href="{{ 'playground/' | url }}">Try the playground</a>
+        </div>
+      </div>
+      <div>
+<pre class="home-code"><span class="c"># run flagd against a public flag file</span>
+<span class="k">docker run</span> -p 8013:8013 ghcr.io/open-feature/flagd:latest start \
+  --uri https://flagd.dev/assets/demo.flagd.json
+
+<span class="c"># evaluate a flag</span>
+<span class="k">curl</span> -X POST localhost:8013/flagd.evaluation.v2.Service/ResolveBoolean \
+  -H 'Content-Type: application/json' \
+  -d '{"flagKey":"show-welcome-banner","context":{}}'
+
+<span class="r">{"value":false,"reason":"STATIC","variant":"off"}</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="home-section">
+    <div class="home-wrap">
+      <h2>Why flagd?</h2>
+      <p class="sub">A ready-made, OpenFeature-compliant flag backend that does one thing well: evaluate flags, fast.</p>
+      <div class="home-grid">
+        <div class="home-card"><h3>OpenFeature native</h3><p>The reference backend for OpenFeature. Use the standard SDK in Go, Java, JS, Python, .NET, PHP, Rust and the browser; switch vendors without code changes.</p></div>
+        <div class="home-card"><h3>Flags as code</h3><p>Flags are plain JSON or YAML. Keep them in git, review them in PRs, and let flagd watch for changes in real time.</p></div>
+        <div class="home-card"><h3>Targeting &amp; rollouts</h3><p>JSON Logic rules plus fractional rollouts, semver and string operators cover targeting, progressive delivery and A/B tests.</p></div>
+        <div class="home-card"><h3>Runs anywhere</h3><p>A binary, container, sidecar, central service, or an engine embedded in your process. No database, no UI, no lock-in.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="home-section alt">
+    <div class="home-wrap">
+      <h2>Flags come from where you already keep things</h2>
+      <p class="sub">flagd watches any number of sources, merges them, and pushes changes to clients in real time.</p>
+      <div class="home-flow">
+        <div class="node"><b>file</b>A JSON or YAML file, e.g. from git or a ConfigMap</div>
+        <div class="node"><b>http</b>Any URL, polled with ETag support</div>
+        <div class="node"><b>gs / s3 / azblob</b>Object storage buckets</div>
+        <div class="node"><b>kubernetes</b>FeatureFlag custom resources</div>
+        <div class="node"><b>grpc</b>Your own flag management system</div>
+      </div>
+      <p style="text-align:center;margin-top:1.4rem"><a href="{{ 'concepts/syncs/' | url }}">How syncs work &rarr;</a></p>
+    </div>
+  </section>
+
+  <section class="home-section">
+    <div class="home-wrap">
+      <h2>Where to start</h2>
+      <p class="sub">Pick the path that matches what you're doing.</p>
+      <div class="home-grid">
+        <a class="home-card" href="{{ 'providers/' | url }}"><h3>Use flags in my app</h3><p>Add the OpenFeature SDK and a flagd provider, then write flags with targeting, rollouts and experiments.</p><span class="home-more">Providers &rarr;</span></a>
+        <a class="home-card" href="{{ 'installation/' | url }}"><h3>Run flagd</h3><p>Deploy flagd, wire up syncs and selectors, and monitor it in production.</p><span class="home-more">Installation &rarr;</span></a>
+        <a class="home-card" href="{{ 'reference/specifications/providers/' | url }}"><h3>Build on flagd</h3><p>Implement a provider or sync source using the protocols, schemas and specifications.</p><span class="home-more">Specifications &rarr;</span></a>
+      </div>
+    </div>
+  </section>
+</div>

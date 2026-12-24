@@ -1,7 +1,8 @@
 site_name: flagd
-site_description: A feature flag daemon with a Unix philosophy
+site_description: Feature flags, without the feature flag platform.
 theme:
   name: material
+  custom_dir: overrides
   palette: 
       # Palette toggle for light mode
     - media: "(prefers-color-scheme: light)"
@@ -25,6 +26,8 @@ theme:
   icon:
     repo: fontawesome/brands/github
   features:
+    - navigation.tabs
+    - navigation.sections
     - navigation.footer
     - content.action.edit
     - content.code.copy
@@ -37,6 +40,7 @@ theme:
     - navigation.indexes
 extra_css:
   - assets/extra.css
+  - assets/home.css
 
 docs_dir: docs
 repo_url: https://github.com/open-feature/flagd
@@ -71,60 +75,62 @@ markdown_extensions:
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
 
 nav:
-  - 'Introduction': 'index.md'
-  - 'Quick start': 'quick-start.md'
-  - 'Installation': 'installation.md'
+  - 'Home': 'index.md'
+  - 'Get started':
+    - 'What is flagd?': 'concepts/what-is-flagd.md'
+    - 'Quick start': 'quick-start.md'
+    - 'Installation': 'installation.md'
+    - 'FAQ': 'faq.md'
   - 'Playground': 'playground/index.md'
   - 'Concepts':
-    - 'Feature Flagging': 'concepts/feature-flagging.md'
+    - 'Architecture': 'architecture.md'
+    - 'Feature flagging': 'concepts/feature-flagging.md'
     - 'Syncs': 'concepts/syncs.md'
     - 'Selectors': 'concepts/selectors.md'
     - 'Metadata': 'concepts/metadata.md'
-  - 'Architecture': 'architecture.md'
   - 'Guides':
-    - 'Migrating to Flag Sets': 'guides/migrating-to-flag-sets.md'
-    - 'Running A/B Experiments': 'guides/experimentation.md'
-  - 'OpenFeature Providers':
+    - 'Running A/B experiments': 'guides/experimentation.md'
+    - 'Migrating to flag sets': 'guides/migrating-to-flag-sets.md'
+    - 'Troubleshooting': 'troubleshooting.md'
+  - 'SDKs':
     - 'providers/index.md'
     - 'Go': 'providers/go.md'
     - 'Java': 'providers/java.md'
-    - 'Node.JS': 'providers/nodejs.md'
+    - 'Node.js': 'providers/nodejs.md'
     - 'PHP': 'providers/php.md'
     - '.NET': 'providers/dotnet.md'
     - 'Python': 'providers/python.md'
     - 'Rust': 'providers/rust.md'
     - 'Web': 'providers/web.md'
   - 'Reference':
-    - 'Cheat sheet': 'reference/cheat-sheet.md'
-    - 'CLI':
-      - 'Overview': 'reference/flagd-cli/flagd.md'
-      - 'Start': 'reference/flagd-cli/flagd_start.md'
-      - 'Version': 'reference/flagd-cli/flagd_version.md'
-    - 'Sync Configuration': 'reference/sync-configuration.md'
-    - 'Selector Syntax': 'reference/selector-syntax.md'
-    - 'gRPC sync service': 'reference/grpc-sync-service.md'
-    - 'OFREP service': 'reference/flagd-ofrep.md'
-    - 'Flag Definitions':
-      - 'Definition Overview': 'reference/flag-definitions.md'
-      - 'Custom Operations':
-        - 'Fractional': 'reference/custom-operations/fractional-operation.md'
-        - 'Resolve': 'reference/custom-operations/resolve-operation.md'
-        - 'Semantic Version': 'reference/custom-operations/semver-operation.md'
-        - 'String Comparison': 'reference/custom-operations/string-comparison-operation.md'
+    - 'Flag definitions':
+      - 'Overview': 'reference/flag-definitions.md'
+      - 'Cheat sheet': 'reference/cheat-sheet.md'
+      - 'Fractional': 'reference/custom-operations/fractional-operation.md'
+      - 'Resolve': 'reference/custom-operations/resolve-operation.md'
+      - 'Semantic version': 'reference/custom-operations/semver-operation.md'
+      - 'String comparison': 'reference/custom-operations/string-comparison-operation.md'
       - 'Schema': 'reference/schema.md'
-    - 'Monitoring': 'reference/monitoring.md'
-    - 'FIPS 140-3': 'reference/fips-140-3.md'
+    - 'Configuration':
+      - 'CLI': 'reference/flagd-cli/flagd.md'
+      - 'flagd start': 'reference/flagd-cli/flagd_start.md'
+      - 'flagd version': 'reference/flagd-cli/flagd_version.md'
+      - 'Sync configuration': 'reference/sync-configuration.md'
+      - 'Selector syntax': 'reference/selector-syntax.md'
+    - 'APIs':
+      - 'gRPC sync service': 'reference/grpc-sync-service.md'
+      - 'OFREP service': 'reference/flagd-ofrep.md'
+      - 'Protobuf schemas': 'reference/specifications/protos.md'
+    - 'Operations':
+      - 'Monitoring': 'reference/monitoring.md'
+      - 'FIPS 140-3': 'reference/fips-140-3.md'
+      - 'OpenFeature Operator': 'reference/openfeature-operator/overview.md'
     - 'Specifications':
       - 'Providers': 'reference/specifications/providers.md'
-      - 'Protobuf Schemas': 'reference/specifications/protos.md' 
-      - 'Custom Operations':
-        - 'Fractional Specification': 'reference/specifications/custom-operations/fractional-operation-spec.md'
-        - 'Semantic Version Specification': 'reference/specifications/custom-operations/semver-operation-spec.md'
-        - 'String Comparison Specification': 'reference/specifications/custom-operations/string-comparison-operation-spec.md'
-    - 'OpenFeature Operator': 'reference/openfeature-operator/overview.md'
-    - 'Naming': 'reference/naming.md'
-  - 'FAQ': 'faq.md'
-  - 'Troubleshooting': 'troubleshooting.md'
+      - 'Fractional': 'reference/specifications/custom-operations/fractional-operation-spec.md'
+      - 'Semantic version': 'reference/specifications/custom-operations/semver-operation-spec.md'
+      - 'String comparison': 'reference/specifications/custom-operations/string-comparison-operation-spec.md'
+      - 'Naming': 'reference/naming.md'
 plugins:
   # Disabling social until https://github.com/squidfunk/mkdocs-material/issues/6983 is resolved
   # - social
