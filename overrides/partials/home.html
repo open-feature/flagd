@@ -4,23 +4,28 @@
       <div>
         <div class="home-eyebrow">OpenFeature &middot; CNCF</div>
         <h1>Feature flags, without the feature flag platform.</h1>
-        <p class="lead">flagd is a small, open source flag evaluation engine. Point it at your flag definitions in git, a bucket, or Kubernetes, and evaluate them from any language with OpenFeature.</p>
+        <p class="lead">flagd is the cloud native way to do feature flags: a small, open source evaluation engine that runs as a sidecar or service on Kubernetes, reads flags from custom resources, git or a bucket, and serves any language through OpenFeature.</p>
         <div class="home-cta">
           <a class="home-btn primary" href="{{ 'quick-start/' | url }}">Get started in 5 minutes</a>
           <a class="home-btn" href="{{ 'playground/' | url }}">Try the playground</a>
         </div>
       </div>
       <div>
+<div class="home-code-wrap">
+<button class="md-clipboard md-icon home-copy" title="Copy to clipboard" data-clipboard-text="docker run -p 8013:8013 ghcr.io/open-feature/flagd:latest start --uri https://flagd.dev/assets/demo.flagd.json"></button>
 <pre class="home-code"><span class="c"># run flagd against a public flag file</span>
 <span class="k">docker run</span> -p 8013:8013 ghcr.io/open-feature/flagd:latest start \
-  --uri https://flagd.dev/assets/demo.flagd.json
-
-<span class="c"># evaluate a flag</span>
+  --uri https://flagd.dev/assets/demo.flagd.json</pre>
+</div>
+<div class="home-code-wrap">
+<button class="md-clipboard md-icon home-copy" title="Copy to clipboard" data-clipboard-text="curl -X POST localhost:8013/flagd.evaluation.v2.Service/ResolveBoolean -H 'Content-Type: application/json' -d '{&quot;flagKey&quot;:&quot;show-welcome-banner&quot;,&quot;context&quot;:{}}'"></button>
+<pre class="home-code"><span class="c"># in another terminal, evaluate a flag</span>
 <span class="k">curl</span> -X POST localhost:8013/flagd.evaluation.v2.Service/ResolveBoolean \
   -H 'Content-Type: application/json' \
   -d '{"flagKey":"show-welcome-banner","context":{}}'
 
 <span class="r">{"value":false,"reason":"STATIC","variant":"off"}</span></pre>
+</div>
       </div>
     </div>
   </section>
@@ -33,7 +38,7 @@
         <div class="home-card"><h3>OpenFeature native</h3><p>The reference backend for OpenFeature. Use the standard SDK in Go, Java, JS, Python, .NET, PHP, Rust and the browser; switch vendors without code changes.</p></div>
         <div class="home-card"><h3>Flags as code</h3><p>Flags are plain JSON or YAML. Keep them in git, review them in PRs, and let flagd watch for changes in real time.</p></div>
         <div class="home-card"><h3>Targeting &amp; rollouts</h3><p>JSON Logic rules plus fractional rollouts, semver and string operators cover targeting, progressive delivery and A/B tests.</p></div>
-        <div class="home-card"><h3>Runs anywhere</h3><p>A binary, container, sidecar, central service, or an engine embedded in your process. No database, no UI, no lock-in.</p></div>
+        <div class="home-card"><h3>Cloud native</h3><p>Built for Kubernetes: run flagd as a sidecar or central service, or manage flags as custom resources with the OpenFeature Operator. No database, no UI, no lock-in.</p></div>
       </div>
     </div>
   </section>
@@ -41,15 +46,15 @@
   <section class="home-section alt">
     <div class="home-wrap">
       <h2>Flags come from where you already keep things</h2>
-      <p class="sub">flagd watches any number of sources, merges them, and pushes changes to clients in real time.</p>
+      <p class="sub">Each source is a <em>sync</em>. flagd watches any number of syncs, merges their flags, and pushes changes to clients in real time.</p>
       <div class="home-flow">
+        <div class="node"><b>kubernetes</b>FeatureFlag custom resources, via the OpenFeature Operator</div>
         <div class="node"><b>file</b>A JSON or YAML file, e.g. from git or a ConfigMap</div>
         <div class="node"><b>http</b>Any URL, polled with ETag support</div>
         <div class="node"><b>gs / s3 / azblob</b>Object storage buckets</div>
-        <div class="node"><b>kubernetes</b>FeatureFlag custom resources</div>
         <div class="node"><b>grpc</b>Your own flag management system</div>
       </div>
-      <p style="text-align:center;margin-top:1.4rem"><a href="{{ 'concepts/syncs/' | url }}">How syncs work &rarr;</a></p>
+      <p style="text-align:center;margin-top:1.4rem"><a href="{{ 'concepts/syncs/' | url }}">Configure syncs and learn how merging works &rarr;</a></p>
     </div>
   </section>
 
