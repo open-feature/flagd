@@ -46,6 +46,7 @@ type Config struct {
 	StreamDeadline         time.Duration
 	DisableSyncMetadata    bool
 	StrictNumericRange     bool // TODO(#2101): remove
+	ValidationMode         evaluator.ValidationMode
 
 	// Deprecated: no-op, retained so existing configurations keep working. See warnOnNoOpConfig.
 	KeepAliveMinTime time.Duration
@@ -131,7 +132,7 @@ func FromConfig(logger *logger.Logger, version string, config Config) (*Runtime,
 	}
 
 	// derive evaluator
-	var evalOpts []evaluator.JSONEvaluatorOption
+	evalOpts := []evaluator.JSONEvaluatorOption{evaluator.WithValidationMode(config.ValidationMode)}
 	// TODO(#2101): remove
 	if config.StrictNumericRange {
 		evalOpts = append(evalOpts, evaluator.WithStrictNumericRange())

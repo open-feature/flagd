@@ -92,6 +92,7 @@ type JSON struct {
 	Logger         *logger.Logger
 	jsonEvalTracer trace.Tracer
 	jsonSchema     *jsonschema.Schema
+	validationMode ValidationMode
 	Resolver
 }
 
@@ -553,15 +554,8 @@ func getFlagdProperties(context map[string]any) (flagdProperties, bool) {
 
 // configToFlagDefinition convert string configurations to flags and store them to pointer newFlags
 func (je *JSON) configToFlagDefinition(config string, definition *Definition) error {
-	// json schema validation
-	inst, err := jsonschema.UnmarshalJSON(strings.NewReader(config))
-	if err != nil {
-		return fmt.Errorf("failed to unmarshal JSON string: %v", err)
-	}
-	if err := je.jsonSchema.Validate(inst); err != nil {
-		je.Logger.Warn(fmt.Sprintf(
-			"flag definition does not conform to the schema; validation errors: %s", err),
-		)
+	if err := je.validateSchema(config); err != nil {
+		return err
 	}
 
 	type JsonRawDef struct {
@@ -608,6 +602,27 @@ func (je *JSON) configToFlagDefinition(config string, definition *Definition) er
 	}
 	je.warnUnsafeNumericVariants(definition)
 	return validateDefaultVariants(definition)
+}
+
+// validateSchema validates the config against the JSON schema, as configured by the validation mode.
+func (je *JSON) validateSchema(config string) error {
+	if je.validationMode == ValidationModeOff {
+		return nil
+	}
+
+	inst, err := jsonschema.UnmarshalJSON(strings.NewReader(config))
+	if err != nil {
+		return fmt.Errorf("failed to unmarshal JSON string: %v", err)
+	}
+	if err := je.jsonSchema.Validate(inst); err != nil {
+		if je.validationMode == ValidationModeFail {
+			return fmt.Errorf("flag definition does not conform to the schema; validation errors: %w", err)
+		}
+		je.Logger.Warn(fmt.Sprintf(
+			"flag definition does not conform to the schema; validation errors: %s", err),
+		)
+	}
+	return nil
 }
 
 // warnUnsafeNumericVariants warns about numeric variants outside the safe range
