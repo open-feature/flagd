@@ -451,22 +451,26 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 			return variant, flag.Variants, reason, metadata, err
 		}
 
-		result, err := json.Marshal(output)
-		if err != nil {
-			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
-			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
+		if name, ok := output.(string); ok {
+			// a string result is the variant name
+			variant = name
+		} else {
+			result, err := json.Marshal(output)
+			if err != nil {
+				je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
+				return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
+			}
+
+			trimmed := strings.TrimSpace(string(result))
+
+			if trimmed == "null" {
+				variant, reason, err := nullResult(ctx, flag)
+				return variant, flag.Variants, reason, metadata, err
+			}
+
+			// strip whitespace and quotes from other results, such as booleans
+			variant = strings.ReplaceAll(trimmed, "\"", "")
 		}
-
-		// check if string is "null" before we strip quotes, so we can differentiate between JSON null and "null"
-		trimmed := strings.TrimSpace(string(result))
-
-		if trimmed == "null" {
-			variant, reason, err := nullResult(ctx, flag)
-			return variant, flag.Variants, reason, metadata, err
-		}
-
-		// strip whitespace and quotes from the variant
-		variant = strings.ReplaceAll(trimmed, "\"", "")
 
 		// if this is a valid variant, return it
 		if _, ok := flag.Variants[variant]; ok {
