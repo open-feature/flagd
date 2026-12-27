@@ -199,8 +199,8 @@ func (f *fileInfoWatcher) update() error {
 func (f *fileInfoWatcher) generateEvent(path string, newInfo fs.FileInfo) *fsnotify.Event {
 	info := f.watches[path]
 	switch {
-	// new mod time is more recent than old mod time, generate a write event
-	case newInfo.ModTime().After(info.ModTime()):
+	// mod time or size differs, generate a write event (a restored file can have an older mod time)
+	case !newInfo.ModTime().Equal(info.ModTime()) || newInfo.Size() != info.Size():
 		return &fsnotify.Event{
 			Name: path,
 			Op:   fsnotify.Write,

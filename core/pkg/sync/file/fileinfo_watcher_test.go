@@ -181,6 +181,44 @@ func Test_fileInfoWatcher_update(t *testing.T) {
 			want: &fsnotify.Event{Name: "foo", Op: fsnotify.Write},
 		},
 		{
+			name: "write with older mod time",
+			watcher: makeTestWatcher(t,
+				map[string]fs.FileInfo{
+					"foo": &mockFileInfo{
+						name:    "foo",
+						modTime: time.Unix(2, 0),
+					},
+				},
+			),
+			statFunc: func(_ string) (fs.FileInfo, error) {
+				return &mockFileInfo{
+					name:    "foo",
+					modTime: time.Unix(1, 0),
+				}, nil
+			},
+			want: &fsnotify.Event{Name: "foo", Op: fsnotify.Write},
+		},
+		{
+			name: "write with same mod time and different size",
+			watcher: makeTestWatcher(t,
+				map[string]fs.FileInfo{
+					"foo": &mockFileInfo{
+						name:    "foo",
+						size:    1,
+						modTime: time.Unix(1, 0),
+					},
+				},
+			),
+			statFunc: func(_ string) (fs.FileInfo, error) {
+				return &mockFileInfo{
+					name:    "foo",
+					size:    2,
+					modTime: time.Unix(1, 0),
+				}, nil
+			},
+			want: &fsnotify.Event{Name: "foo", Op: fsnotify.Write},
+		},
+		{
 			name: "remove",
 			watcher: makeTestWatcher(t,
 				map[string]fs.FileInfo{
