@@ -58,7 +58,8 @@ type flagdProperties struct {
 }
 
 type variantEvaluator func(context.Context, string, string, map[string]any) (
-	variant string, variants map[string]interface{}, reason string, metadata map[string]interface{}, error error)
+	variant, defaultVariant string, variants map[string]interface{}, reason string,
+	metadata map[string]interface{}, error error)
 
 // Deprecated - this will be remove in the next release
 func WithEvaluator(name string, evalFunc func(interface{}, interface{}) interface{}) JSONEvaluatorOption {
@@ -368,7 +369,7 @@ func (je *Resolver) ResolveAsAnyValue(
 func resolve[T constraints](ctx context.Context, reqID string, key string, context map[string]any,
 	variantEval variantEvaluator) (value T, variant string, reason string, metadata map[string]interface{}, err error,
 ) {
-	variant, variants, reason, metadata, err := variantEval(ctx, reqID, key, context)
+	variant, defaultVariant, variants, reason, metadata, err := variantEval(ctx, reqID, key, context)
 	if err != nil {
 		return value, variant, reason, metadata, err
 	}
@@ -377,6 +378,17 @@ func resolve[T constraints](ctx context.Context, reqID string, key string, conte
 	if variant == "" {
 		var zero T
 		return zero, "", reason, metadata, nil
+	}
+
+	// Validate the flag's defaultVariant type as well so typed Resolve<T> calls
+	// stay consistent with ResolveAllValues when variants have mixed types.
+	// Existence of defaultVariant in variants is enforced on SetState via validateDefaultVariants.
+	if defaultVariant != "" {
+		if defaultVal, hasDefault := variants[defaultVariant]; hasDefault {
+			if _, ok := defaultVal.(T); !ok {
+				return value, variant, model.ErrorReason, metadata, errors.New(model.TypeMismatchErrorCode)
+			}
+		}
 	}
 
 	var ok bool
@@ -390,7 +402,8 @@ func resolve[T constraints](ctx context.Context, reqID string, key string, conte
 
 // nolint: funlen
 func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey string, evalCtx map[string]any) (
-	variant string, variants map[string]interface{}, reason string, metadata map[string]interface{}, err error,
+	variant, defaultVariant string, variants map[string]interface{}, reason string,
+	metadata map[string]interface{}, err error,
 ) {
 	var selector store.Selector
 	s := ctx.Value(store.SelectorContextKey{})
@@ -401,7 +414,7 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 	if err != nil {
 		// flag not found
 		je.Logger.DebugWithID(reqID, fmt.Sprintf("requested flag could not be found: %s", flagKey))
-		return "", map[string]interface{}{}, model.ErrorReason, metadata, errors.New(model.FlagNotFoundErrorCode)
+		return "", "", map[string]interface{}{}, model.ErrorReason, metadata, errors.New(model.FlagNotFoundErrorCode)
 	}
 
 	for key, value := range flag.Metadata {
@@ -413,7 +426,7 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 
 	if flag.State == Disabled {
 		je.Logger.DebugWithID(reqID, fmt.Sprintf("requested flag is disabled: %s", flagKey))
-		return "", nil, model.DisabledReason, metadata, nil
+		return "", "", nil, model.DisabledReason, metadata, nil
 	}
 
 	// get the targeting logic, if any
@@ -423,7 +436,7 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 		targetingBytes, err := targeting.MarshalJSON()
 		if err != nil {
 			je.Logger.ErrorWithID(reqID, fmt.Sprintf("Error parsing rules for flag: %s, %s", flagKey, err))
-			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
+			return "", "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
 		}
 
 		evalCtx = setFlagdProperties(je.Logger, evalCtx, flagdProperties{
@@ -435,26 +448,26 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 		if err != nil {
 			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error parsing context for flag: %s, %s, %v", flagKey, err, evalCtx))
 
-			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ErrorReason)
+			return "", "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ErrorReason)
 		}
 
 		// evaluate JsonLogic rules to determine the variant
 		output, err := applyTargeting(targetingBytes, b)
 		if err != nil {
 			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
-			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
+			return "", "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
 		}
 
 		// the rule ended in resolve
 		if resolved, ok := output.(*resolveResult); ok {
 			variant, reason, metadata, err := je.applyResolveResult(ctx, reqID, flagKey, flag, metadata, resolved)
-			return variant, flag.Variants, reason, metadata, err
+			return variant, flag.DefaultVariant, flag.Variants, reason, metadata, err
 		}
 
 		result, err := json.Marshal(output)
 		if err != nil {
 			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
-			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
+			return "", "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
 		}
 
 		// check if string is "null" before we strip quotes, so we can differentiate between JSON null and "null"
@@ -462,7 +475,7 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 
 		if trimmed == "null" {
 			variant, reason, err := nullResult(ctx, flag)
-			return variant, flag.Variants, reason, metadata, err
+			return variant, flag.DefaultVariant, flag.Variants, reason, metadata, err
 		}
 
 		// strip whitespace and quotes from the variant
@@ -470,22 +483,22 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 
 		// if this is a valid variant, return it
 		if _, ok := flag.Variants[variant]; ok {
-			return variant, flag.Variants, model.TargetingMatchReason, metadata, nil
+			return variant, flag.DefaultVariant, flag.Variants, model.TargetingMatchReason, metadata, nil
 		}
 		je.Logger.ErrorWithID(reqID,
 			fmt.Sprintf("invalid or missing variant: %s for flagKey: %s, variant is not valid", variant, flagKey))
-		return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.GeneralErrorCode)
+		return "", "", flag.Variants, model.ErrorReason, metadata, errors.New(model.GeneralErrorCode)
 	}
 
 	if flag.DefaultVariant == "" {
 		if ctx.Value(ProtoVersionKey) != nil {
 			// old proto version behavior
-			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.FlagNotFoundErrorCode)
+			return "", "", flag.Variants, model.ErrorReason, metadata, errors.New(model.FlagNotFoundErrorCode)
 		}
-		return "", flag.Variants, model.DefaultReason, metadata, nil
+		return "", "", flag.Variants, model.DefaultReason, metadata, nil
 	}
 
-	return flag.DefaultVariant, flag.Variants, model.StaticReason, metadata, nil
+	return flag.DefaultVariant, flag.DefaultVariant, flag.Variants, model.StaticReason, metadata, nil
 }
 
 // nullResult is the outcome of a null targeting result: defaultVariant, or no variant if there is none
