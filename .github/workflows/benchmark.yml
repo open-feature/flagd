@@ -25,8 +25,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pinned pseudo-version of golang.org/x/perf containing cmd/benchstat.
-  BENCHSTAT_VERSION: v0.0.0-20261209194708-331cfee220ce
   BENCHTIME: 500ms
   # benchstat needs >= 6 samples per benchmark for a 95% confidence interval
   # and >= 4 to detect a difference at alpha 0.05.
@@ -114,7 +112,14 @@ jobs:
             exit 0
           fi
 
-          go install "golang.org/x/perf/cmd/benchstat@${BENCHSTAT_VERSION}"
+          # benchstat is a Go tool dependency of the tools module; building it
+          # there resolves the version from tools/go.mod and verifies it
+          # against tools/go.sum. GOWORK=off keeps the go.work workspace from
+          # participating so only the tools module's lockfiles apply.
+          (cd tools && GOWORK=off go tool benchstat --help > /dev/null) || {
+            echo "benchstat tool failed to build from tools/go.mod" >&2
+            exit 1
+          }
 
           {
             echo "## Benchmark comparison vs main (run $BASELINE_RUN)"
@@ -126,7 +131,7 @@ jobs:
               if [ -f "baseline/$f" ]; then
                 echo "### $f"
                 echo '```'
-                "${GOBIN:-$(go env GOPATH)/bin}/benchstat" "baseline/$f" "$f" || true
+                (cd tools && GOWORK=off go tool benchstat "../baseline/$f" "../$f") || true
                 echo '```'
                 echo
               fi
