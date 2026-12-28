@@ -104,6 +104,47 @@ grpcurl -import-path schemas/protobuf/flagd/sync/v1/ -proto sync.proto -plaintex
 grpcurl -import-path schemas/protobuf/flagd/sync/v1/ -proto sync.proto -plaintext localhost:8015 flagd.sync.v1.FlagSyncService/SyncFlags | jq
 ```
 
+### Benchmarking
+
+flagd has Go benchmarks covering the evaluation hot paths (`core/pkg/evaluator`)
+and the flag evaluation services (`flagd/pkg/service/...`). Benchmarks are
+correctness-neutral: they measure performance only and duplicate the coverage
+of the `Test*` functions they sit next to.
+
+Run the evaluator benchmarks locally with:
+
+```sh
+cd core
+go test -run '^$' -bench . -benchmem -benchtime=1s -count=5 ./pkg/evaluator/
+```
+
+Useful flags:
+
+- `-benchmem` reports allocations per operation and bytes allocated.
+- `-benchtime` controls how long each benchmark runs (e.g. `500ms`, `2s`, or a
+  fixed iteration count like `10000x`).
+- `-count=N` repeats every benchmark N times, producing the multiple samples
+  needed for statistical comparison.
+- `-cpu=1` pins benchmarks to a single core, which reduces scheduler noise.
+
+To compare two runs statistically, save each run's output to a file and use
+[`benchstat`](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat):
+
+```sh
+go install golang.org/x/perf/cmd/benchstat@latest
+benchstat old.txt new.txt
+```
+
+A few things to keep in mind when reading results:
+
+- Laptops, shared CI runners and VMs have noisy neighbors and CPU frequency
+  scaling; run benchmarks on an otherwise idle machine and prefer `-cpu=1`.
+- A single run is not a measurement — use `-count` of at least 3–5 and let
+  benchstat tell you whether a delta is significant.
+- The `Benchmark` workflow in `.github/workflows/benchmark.yml` runs the suite
+  on pushes to `main` and reports a benchstat comparison on pull requests.
+  It is reporting-only and does not gate merges.
+
 ## DCO Sign-Off
 
 A DCO (Developer Certificate of Origin) sign-off is a line placed at the end of

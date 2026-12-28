@@ -1,0 +1,134 @@
+name: Benchmark
+
+# Reporting-only benchmark workflow. It runs the Go benchmark suite, stores the
+# raw results as artifacts, and on pull requests compares them against the most
+# recent successful run on main using benchstat.
+#
+# This workflow intentionally does NOT gate merges: shared GitHub-hosted runners
+# have enough CPU contention and frequency-scaling noise that a hard threshold
+# would produce false positives. See docs for the methodology and limitations.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # needed to locate and download benchmark artifacts from earlier runs
+  actions: read
+
+# One run per ref; a newer push supersedes an in-flight benchmark.
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned pseudo-version of golang.org/x/perf containing cmd/benchstat.
+  BENCHSTAT_VERSION: v0.0.0-20261209194708-331cfee220ce
+  BENCHTIME: 500ms
+  # benchstat needs >= 6 samples per benchmark for a 95% confidence interval
+  # and >= 4 to detect a difference at alpha 0.05.
+  BENCHCOUNT: 6
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
+
+      - name: Setup go
+        uses: actions/setup-go@0c52d547c9bc32b1aa3301fd7a9cb496313a4491 # v5
+        with:
+          go-version-file: 'flagd/go.mod'
+
+      - run: make workspace-init
+
+      - name: Run core evaluator benchmarks
+        run: |
+          cd core
+          go test -run '^$' -bench . -benchmem \
+            -benchtime=${{ env.BENCHTIME }} -count=${{ env.BENCHCOUNT }} \
+            ./pkg/evaluator/ > ../bench-core.txt
+
+      - name: Run flagd service benchmarks
+        run: |
+          cd flagd
+          go test -run '^$' -bench . -benchmem \
+            -benchtime=${{ env.BENCHTIME }} -count=${{ env.BENCHCOUNT }} \
+            ./pkg/service/... > ../bench-flagd.txt
+
+      - name: Record environment
+        run: |
+          {
+            echo "go version: $(go version)"
+            echo "runner: ${{ runner.os }} ${{ runner.arch }}"
+            echo "cpu count: $(nproc)"
+            echo "commit: ${{ github.sha }}"
+          } > bench-env.txt
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-results
+          path: |
+            bench-core.txt
+            bench-flagd.txt
+            bench-env.txt
+          if-no-files-found: error
+
+      - name: Compare against main baseline
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          mkdir -p baseline
+
+          # Find the most recent successful Benchmark run on main.
+          BASELINE_RUN=$(gh run list \
+            --repo "${{ github.repository }}" \
+            --workflow "benchmark.yml" \
+            --branch main \
+            --status success \
+            --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+
+          if [ -z "$BASELINE_RUN" ]; then
+            echo "No successful benchmark run on main yet; skipping comparison." \
+              >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "Baseline run: $BASELINE_RUN"
+
+          if ! gh run download "$BASELINE_RUN" \
+            --repo "${{ github.repository }}" \
+            --name bench-results \
+            --dir baseline; then
+            echo "Could not download baseline artifacts; skipping comparison." \
+              >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          go install "golang.org/x/perf/cmd/benchstat@${BENCHSTAT_VERSION}"
+
+          {
+            echo "## Benchmark comparison vs main (run $BASELINE_RUN)"
+            echo
+            echo "Reporting only — benchstat deltas on shared runners are noisy."
+            echo "Treat large swings with suspicion and re-run locally to confirm."
+            echo
+            for f in bench-core.txt bench-flagd.txt; do
+              if [ -f "baseline/$f" ]; then
+                echo "### $f"
+                echo '```'
+                "${GOBIN:-$(go env GOPATH)/bin}/benchstat" "baseline/$f" "$f" || true
+                echo '```'
+                echo
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

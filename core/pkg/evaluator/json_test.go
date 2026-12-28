@@ -558,20 +558,12 @@ func BenchmarkResolveBooleanValue(b *testing.B) {
 		b.Fatalf("expected no error")
 	}
 	reqID := "test"
+	b.ReportAllocs()
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				val, _, reason, _, err := evaluator.ResolveBooleanValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						assert.Equal(b, test.val, val)
-						assert.Equal(b, test.reason, reason)
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+				benchBool, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
@@ -634,20 +626,12 @@ func BenchmarkResolveStringValue(b *testing.B) {
 		b.Fatalf("expected no error")
 	}
 	reqID := "test"
+	b.ReportAllocs()
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				val, _, reason, _, err := evaluator.ResolveStringValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						assert.Equal(b, test.val, val)
-						assert.Equal(b, test.reason, reason)
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+				benchString, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
@@ -710,20 +694,12 @@ func BenchmarkResolveFloatValue(b *testing.B) {
 		b.Fatalf("expected no error")
 	}
 	reqID := "test"
+	b.ReportAllocs()
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test: %s", test.flagKey), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				val, _, reason, _, err := evaluator.ResolveFloatValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						assert.Equal(b, test.val, val)
-						assert.Equal(b, test.reason, reason)
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+				benchFloat, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
@@ -870,20 +846,12 @@ func BenchmarkResolveIntValue(b *testing.B) {
 		b.Fatalf("expected no error")
 	}
 	reqID := "test"
+	b.ReportAllocs()
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				val, _, reason, _, err := evaluator.ResolveIntValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						assert.Equal(b, test.val, val)
-						assert.Equal(b, test.reason, reason)
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+				benchInt, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
@@ -964,23 +932,12 @@ func BenchmarkResolveObjectValue(b *testing.B) {
 		b.Fatalf("expected no error")
 	}
 	reqID := "test"
+	b.ReportAllocs()
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				val, _, reason, _, err := evaluator.ResolveObjectValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						marshalled, err := json.Marshal(val)
-						if assert.NoError(b, err) {
-							assert.JSONEq(b, test.val, string(marshalled))
-							assert.Equal(b, test.reason, reason)
-						}
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+				benchMap, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
