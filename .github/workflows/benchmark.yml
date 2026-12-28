@@ -87,10 +87,13 @@ jobs:
           mkdir -p baseline
 
           # Find the most recent successful Benchmark run on main.
+          # Only push-triggered runs on main qualify: a pull_request run from a
+          # fork branch named "main" must never become the baseline.
           BASELINE_RUN=$(gh run list \
             --repo "${{ github.repository }}" \
             --workflow "benchmark.yml" \
             --branch main \
+            --event push \
             --status success \
             --limit 1 \
             --json databaseId --jq '.[0].databaseId // empty')

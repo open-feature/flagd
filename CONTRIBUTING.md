@@ -115,7 +115,7 @@ Run the evaluator benchmarks locally with:
 
 ```sh
 cd core
-go test -run '^$' -bench . -benchmem -benchtime=1s -count=5 ./pkg/evaluator/
+go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/
 ```
 
 Useful flags:
@@ -125,22 +125,31 @@ Useful flags:
   fixed iteration count like `10000x`).
 - `-count=N` repeats every benchmark N times, producing the multiple samples
   needed for statistical comparison.
-- `-cpu=1` pins benchmarks to a single core, which reduces scheduler noise.
+- `-cpu=1` sets `GOMAXPROCS=1`, limiting concurrent Go execution to one
+  logical processor; it does not enforce OS CPU affinity.
 
 To compare two runs statistically, save each run's output to a file and use
-[`benchstat`](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat):
+`benchstat`. The repository pins a verified benchstat through the `tools`
+module — invoke it with the workspace disabled so only `tools/go.mod` and
+`tools/go.sum` apply:
 
 ```sh
-go install golang.org/x/perf/cmd/benchstat@latest
-benchstat old.txt new.txt
+go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/ > old.txt
+# ... make your change ...
+go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/ > new.txt
+
+cd ../tools
+GOWORK=off go tool benchstat ../core/old.txt ../core/new.txt
 ```
 
 A few things to keep in mind when reading results:
 
 - Laptops, shared CI runners and VMs have noisy neighbors and CPU frequency
   scaling; run benchmarks on an otherwise idle machine and prefer `-cpu=1`.
-- A single run is not a measurement — use `-count` of at least 3–5 and let
-  benchstat tell you whether a delta is significant.
+- A single run is not a measurement.
+  Each side needs at least four samples for a two-sided p-value below 0.05
+  to be attainable at all, and six samples per side (what the CI workflow
+  uses) for a useful 95% confidence interval.
 - The `Benchmark` workflow in `.github/workflows/benchmark.yml` runs the suite
   on pushes to `main` and reports a benchstat comparison on pull requests.
   It is reporting-only and does not gate merges.

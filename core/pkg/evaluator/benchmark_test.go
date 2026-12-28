@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"testing"
 
 	flagdEvaluator "github.com/open-feature/flagd/core/pkg/evaluator"
@@ -227,10 +228,14 @@ func BenchmarkResolveBooleanValueParallel(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
+		var val bool
+		var err error
 		for pb.Next() {
-			val, _, _, _, err := evaluator.ResolveBooleanValue(ctx, "bench", DynamicBoolFlag, evalContext)
-			benchBool, benchErr = val, err
+			val, _, _, _, err = evaluator.ResolveBooleanValue(ctx, "bench", DynamicBoolFlag, evalContext)
 		}
+		// Keep the results observable without sharing writes between workers.
+		runtime.KeepAlive(val)
+		runtime.KeepAlive(err)
 	})
 }
 
