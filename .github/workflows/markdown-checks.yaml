@@ -1,12 +1,7 @@
 name: Markdown checks
 
 on:
-  push:
-    paths:
-      - '**.md'
-  pull_request:
-    paths:
-      - '**.md'
+  workflow_call:
 
 jobs:
   markdown-lint:

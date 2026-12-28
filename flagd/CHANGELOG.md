@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.20.0](https://github.com/open-feature/flagd/compare/flagd/v0.19.0...flagd/v0.20.0) (2026-12-24)
+
+
+### `resolve` targeting operator
+
+This release adds support for `resolve`, a terminal targeting operator: wherever a rule would return a variant name, it can return `resolve` instead, ending evaluation with that variant plus a custom reason and metadata ([ADR](https://github.com/open-feature/flagd/blob/main/docs/architecture-decisions/targeting-variant-metadata.md)).
+
+Currently every rule-driven result reports `TARGETING_MATCH`, so consumers can't tell which branch of a rule fired, or why. With `resolve`, each branch can say so, e.g. reason `BETA_TESTER` with `details: "internal beta list"`.
+
+> [!IMPORTANT]
+> Upgrade flagd and all in-process providers before using `resolve` in flag configurations. Older versions don't support it, and fail to evaluate flags that use it.
+
+See [flagd/#2090](https://github.com/open-feature/flagd/issues/2090) for the supported versions.
+
+### ⚠ BREAKING CHANGES
+
+* **core:** null resolve variants and free-form reasons ([#2140](https://github.com/open-feature/flagd/issues/2140))
+
+### 🐛 Bug Fixes
+
+* **sync:** don't send an empty config from a closed watcher ([#2150](https://github.com/open-feature/flagd/issues/2150)) ([df239ce](https://github.com/open-feature/flagd/commit/df239cebb0ddc033f3b67da10d3f516b1e3fdbb9))
+
+
+### ✨ New Features
+
+* **core:** null resolve variants and free-form reasons ([#2140](https://github.com/open-feature/flagd/issues/2140)) ([8d36800](https://github.com/open-feature/flagd/commit/8d3680093e2a0184f5f47ceeed7ee88c2392c951))
+* **ofrep:** set feature flag attributes on the evaluation span ([#2106](https://github.com/open-feature/flagd/issues/2106)) ([026170b](https://github.com/open-feature/flagd/commit/026170b6d70261ebe1d3b332fa9be5236b92600e))
+
+
+### 🧹 Chore
+
+* **deps:** update module github.com/klauspost/compress to v1.20.5 ([#2143](https://github.com/open-feature/flagd/issues/2143)) ([1581ce8](https://github.com/open-feature/flagd/commit/1581ce82cf3dcfc854812b19a5adaa19c3710499))
+* **deps:** update module golang.org/x/net to v0.65.0 ([#2151](https://github.com/open-feature/flagd/issues/2151)) ([233ba28](https://github.com/open-feature/flagd/commit/233ba2809ea680fb266f0a123959135578f6a215))
+* update flagd schemas to json-schema v0.2.17 ([#2156](https://github.com/open-feature/flagd/issues/2156)) ([5a486f5](https://github.com/open-feature/flagd/commit/5a486f54953f4563ecc90c6fcad1a63dace729af))
+
 ## [0.19.0](https://github.com/open-feature/flagd/compare/flagd/v0.18.2...flagd/v0.19.0) (2026-11-17)
 
 

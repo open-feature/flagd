@@ -5,15 +5,9 @@ on:
     branches:
       - feature/workflows
       - main
-    paths-ignore:
-      - "README.md"
-      - "docs/**"
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - "README.md"
-      - "docs/**"
 
 env:
   # The toolchain determines which FIPS snapshots exist, so pin it.
@@ -193,3 +187,18 @@ jobs:
 
       - name: Run test suite
         run: make workspace-clean && cd test/integration && go clean -testcache && go test -cover
+
+  markdown-checks:
+    uses: ./.github/workflows/markdown-checks.yaml
+    secrets: inherit
+
+  ci-gate:
+    name: CI Gate
+    if: always()
+    needs: [lint, docs-check, test, fips, docker-local, integration-test, markdown-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: open-feature/.github/actions/ci-gate@ce08d12fe76df42671d9fe1c4ef973c6f9ca71ec # main
+        with:
+          needs-json: ${{ toJSON(needs) }}
