@@ -120,7 +120,14 @@ jobs:
           # mockgen). go install resolves and verifies it through the module
           # proxy's checksum database.
           make install-benchstat
-          BENCHSTAT="$(go env GOPATH)/bin/benchstat"
+          # go install puts the binary in GOBIN, or in the bin directory
+          # under the first GOPATH entry when GOBIN is unset. Ubuntu runners
+          # separate multiple GOPATH entries with ':'.
+          BENCHSTAT_DIR="$(go env GOBIN)"
+          if [ -z "$BENCHSTAT_DIR" ]; then
+            BENCHSTAT_DIR="$(go env GOPATH | cut -d: -f1)/bin"
+          fi
+          BENCHSTAT="$BENCHSTAT_DIR/benchstat"
           "$BENCHSTAT" --help > /dev/null || {
             echo "benchstat failed to install or run" >&2
             exit 1

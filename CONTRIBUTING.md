@@ -139,12 +139,24 @@ Makefile lives:
 ```sh
 make install-benchstat
 
+# benchstat installs into GOBIN, or into the bin directory under the first
+# GOPATH entry when GOBIN is unset. GOPATH entries are separated by ':' on
+# Unix and ';' on Windows.
+BENCHSTAT_DIR="$(go env GOBIN)"
+if [ -z "$BENCHSTAT_DIR" ]; then
+  case "$(go env GOOS)" in
+    windows*) sep=';' ;;
+    *) sep=':' ;;
+  esac
+  BENCHSTAT_DIR="$(go env GOPATH | cut -d"$sep" -f1)/bin"
+fi
+
 cd core
 go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/ > old.txt
 # ... make your change ...
 go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/ > new.txt
 
-"$(go env GOPATH)/bin/benchstat" old.txt new.txt
+"$BENCHSTAT_DIR/benchstat" old.txt new.txt
 ```
 
 A few things to keep in mind when reading results:
