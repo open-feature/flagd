@@ -111,11 +111,14 @@ and the flag evaluation services (`flagd/pkg/service/...`). Benchmarks are
 correctness-neutral: they measure performance only and duplicate the coverage
 of the `Test*` functions they sit next to.
 
-Run the evaluator benchmarks locally with:
+Run the evaluator benchmarks locally with (the subshell keeps your shell in
+the repository root afterwards):
 
 ```sh
-cd core
-go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/
+(
+  cd core
+  go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/
+)
 ```
 
 Useful flags:
@@ -130,7 +133,8 @@ Useful flags:
 
 To compare two runs statistically, save each run's output to a file and use
 `benchstat`. Install the pinned version through the Makefile, like the other
-developer tools:
+developer tools. Run this whole example from the repository root, where the
+Makefile lives:
 
 ```sh
 make install-benchstat
