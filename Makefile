@@ -114,6 +114,9 @@ lint-fix:
 	rc=0; $(foreach module, $(ALL_GO_MOD_DIRS), ${GOPATH}/bin/golangci-lint run --fix $(module)/... || rc=1;) exit $$rc
 install-mockgen:
 	go install go.uber.org/mock/mockgen@v0.4.0
+BENCHSTAT_VERSION := v0.0.0-20261209194708-331cfee220ce
+install-benchstat:
+	go install -v golang.org/x/perf/cmd/benchstat@$(BENCHSTAT_VERSION)
 mockgen: install-mockgen
 	cd core; mockgen -source=pkg/sync/http/http_sync.go -destination=pkg/sync/http/mock/http.go -package=syncmock
 	cd core; mockgen -source=pkg/sync/grpc/grpc_sync.go -destination=pkg/sync/grpc/mock/grpc.go -package=grpcmock

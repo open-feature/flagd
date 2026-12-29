@@ -561,8 +561,9 @@ func BenchmarkResolveBooleanValue(b *testing.B) {
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
 			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveBooleanValue(context.TODO(), reqID, test.flagKey, test.context)
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveBooleanValue(ctx, reqID, test.flagKey, test.context)
 				benchBool, benchReason, benchErr = val, reason, err
 			}
 		})
@@ -629,8 +630,9 @@ func BenchmarkResolveStringValue(b *testing.B) {
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
 			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveStringValue(context.TODO(), reqID, test.flagKey, test.context)
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveStringValue(ctx, reqID, test.flagKey, test.context)
 				benchString, benchReason, benchErr = val, reason, err
 			}
 		})
@@ -697,8 +699,9 @@ func BenchmarkResolveFloatValue(b *testing.B) {
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test: %s", test.flagKey), func(b *testing.B) {
 			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveFloatValue(context.TODO(), reqID, test.flagKey, test.context)
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveFloatValue(ctx, reqID, test.flagKey, test.context)
 				benchFloat, benchReason, benchErr = val, reason, err
 			}
 		})
@@ -849,8 +852,9 @@ func BenchmarkResolveIntValue(b *testing.B) {
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
 			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveIntValue(context.TODO(), reqID, test.flagKey, test.context)
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveIntValue(ctx, reqID, test.flagKey, test.context)
 				benchInt, benchReason, benchErr = val, reason, err
 			}
 		})
@@ -935,8 +939,9 @@ func BenchmarkResolveObjectValue(b *testing.B) {
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
 			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveObjectValue(context.TODO(), reqID, test.flagKey, test.context)
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveObjectValue(ctx, reqID, test.flagKey, test.context)
 				benchMap, benchReason, benchErr = val, reason, err
 			}
 		})

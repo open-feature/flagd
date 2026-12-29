@@ -1,7 +1,6 @@
 package evaluator_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"runtime"
@@ -111,11 +110,10 @@ func BenchmarkBulkEvaluation(b *testing.B) {
 	}
 
 	evalContext := benchmarkContext()
-	ctx := context.Background()
+	ctx := b.Context()
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		values, _, err := evaluator.ResolveAllValues(ctx, "bench", evalContext)
 		benchValues, benchErr = values, err
 	}
@@ -129,8 +127,7 @@ func BenchmarkSetState(b *testing.B) {
 	evaluator := flagdEvaluator.NewJSON(logger.NewLogger(nil, false), store.NewFlags())
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		benchErr = evaluator.SetState(sync.DataSync{FlagData: config, Source: "testSource"})
 	}
 }
@@ -180,11 +177,10 @@ func BenchmarkResolveBooleanValueNestedTargeting(b *testing.B) {
 			"blocked": false,
 		},
 	}
-	ctx := context.Background()
+	ctx := b.Context()
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		val, variant, reason, _, err := evaluator.ResolveBooleanValue(ctx, "bench", "nestedFlag", evalContext)
 		benchBool, benchVariant, benchReason, benchErr = val, variant, reason, err
 	}
@@ -203,11 +199,10 @@ func BenchmarkResolveBooleanValueLargeContext(b *testing.B) {
 	for i := range 100 {
 		evalContext[fmt.Sprintf("attr-%03d", i)] = fmt.Sprintf("value-%d", i)
 	}
-	ctx := context.Background()
+	ctx := b.Context()
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		val, variant, reason, _, err := evaluator.ResolveBooleanValue(ctx, "bench", DynamicBoolFlag, evalContext)
 		benchBool, benchVariant, benchReason, benchErr = val, variant, reason, err
 	}
@@ -223,7 +218,7 @@ func BenchmarkResolveBooleanValueParallel(b *testing.B) {
 	}
 
 	evalContext := map[string]interface{}{ColorProp: ColorValue}
-	ctx := context.Background()
+	ctx := b.Context()
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -248,35 +243,39 @@ func BenchmarkResolveTypedValues(b *testing.B) {
 	}
 
 	evalContext := map[string]interface{}{ColorProp: ColorValue}
-	ctx := context.Background()
 
 	b.Run("boolean", func(b *testing.B) {
 		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
+		ctx := b.Context()
+		for b.Loop() {
 			benchBool, _, benchReason, _, benchErr = evaluator.ResolveBooleanValue(ctx, "bench", DynamicBoolFlag, evalContext)
 		}
 	})
 	b.Run("string", func(b *testing.B) {
 		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
+		ctx := b.Context()
+		for b.Loop() {
 			benchString, _, benchReason, _, benchErr = evaluator.ResolveStringValue(ctx, "bench", DynamicStringFlag, evalContext)
 		}
 	})
 	b.Run("float", func(b *testing.B) {
 		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
+		ctx := b.Context()
+		for b.Loop() {
 			benchFloat, _, benchReason, _, benchErr = evaluator.ResolveFloatValue(ctx, "bench", DynamicFloatFlag, evalContext)
 		}
 	})
 	b.Run("int", func(b *testing.B) {
 		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
+		ctx := b.Context()
+		for b.Loop() {
 			benchInt, _, benchReason, _, benchErr = evaluator.ResolveIntValue(ctx, "bench", DynamicIntFlag, evalContext)
 		}
 	})
 	b.Run("object", func(b *testing.B) {
 		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
+		ctx := b.Context()
+		for b.Loop() {
 			benchMap, _, benchReason, _, benchErr = evaluator.ResolveObjectValue(ctx, "bench", DynamicObjectFlag, evalContext)
 		}
 	})

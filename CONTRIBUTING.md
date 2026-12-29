@@ -129,17 +129,18 @@ Useful flags:
   logical processor; it does not enforce OS CPU affinity.
 
 To compare two runs statistically, save each run's output to a file and use
-`benchstat`. The repository pins a verified benchstat through the `tools`
-module — invoke it with the workspace disabled so only `tools/go.mod` and
-`tools/go.sum` apply:
+`benchstat`. Install the pinned version through the Makefile, like the other
+developer tools:
 
 ```sh
+make install-benchstat
+
+cd core
 go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/ > old.txt
 # ... make your change ...
 go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/ > new.txt
 
-cd ../tools
-GOWORK=off go tool benchstat ../core/old.txt ../core/new.txt
+"$(go env GOPATH)/bin/benchstat" old.txt new.txt
 ```
 
 A few things to keep in mind when reading results:

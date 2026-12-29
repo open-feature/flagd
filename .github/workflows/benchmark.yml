@@ -115,12 +115,14 @@ jobs:
             exit 0
           fi
 
-          # benchstat is a Go tool dependency of the tools module; building it
-          # there resolves the version from tools/go.mod and verifies it
-          # against tools/go.sum. GOWORK=off keeps the go.work workspace from
-          # participating so only the tools module's lockfiles apply.
-          (cd tools && GOWORK=off go tool benchstat --help > /dev/null) || {
-            echo "benchstat tool failed to build from tools/go.mod" >&2
+          # benchstat is installed via the Makefile target, which pins an
+          # explicit version like the other developer tools (golangci-lint,
+          # mockgen). go install resolves and verifies it through the module
+          # proxy's checksum database.
+          make install-benchstat
+          BENCHSTAT="$(go env GOPATH)/bin/benchstat"
+          "$BENCHSTAT" --help > /dev/null || {
+            echo "benchstat failed to install or run" >&2
             exit 1
           }
 
@@ -134,7 +136,7 @@ jobs:
               if [ -f "baseline/$f" ]; then
                 echo "### $f"
                 echo '```'
-                (cd tools && GOWORK=off go tool benchstat "../baseline/$f" "../$f") || true
+                "$BENCHSTAT" "baseline/$f" "$f" || true
                 echo '```'
                 echo
               fi
