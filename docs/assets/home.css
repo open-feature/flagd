@@ -144,11 +144,10 @@
 .fh-logo { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 56px; font-weight: 600; line-height: 1.25; text-decoration: none; font-size: 15px; }
 .fh-logo img { flex: none; width: 34px; height: 34px; object-fit: contain; }
 @container (min-width: 560px) {
-  .fh-logos { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; }
+  .fh-logos { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 12px 8px; }
   .fh-logo { flex-direction: column; gap: 14px; min-height: 112px; padding: 12px 4px; text-align: center; }
   .fh-logo img { width: 60px; height: 50px; }
 }
-@container (min-width: 900px) { .fh-logos { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 
 /* try it locally */
 .fh-try { display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; margin-top: 28px; }
