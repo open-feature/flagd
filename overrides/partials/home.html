@@ -5,8 +5,8 @@
 {% set service_icon %}<svg aria-hidden="true" width="40" height="40" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M4 7H40V37H4Z"/><path d="M4 16H40"/><path d="M11 23H24M11 30H19"/><path d="M29 22H34V31H29Z"/></svg>{% endset %}
 {% macro mode(class, title, text, icon, source, uri, href, link) %}<div class="fh-mode {{ class }}">
         <div class="fh-mode-text"><h3>{{ title }}</h3><p>{{ text }}</p></div>
-        <div role="img" aria-label="{{ source }} feeds flagd, which answers your app">
-          <div class="fh-chain">
+        <div>
+          <div class="fh-chain" aria-hidden="true">
             <div class="fh-tile fh-tile--yours">{{ icon }}</div>
             <div class="fh-link"></div>
             <div class="fh-tile fh-tile--flagd"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 144 144">{{ flagd_mark }}</svg></div>
@@ -18,7 +18,7 @@
         <div class="fh-cmd">flagd start --uri <strong>{{ uri }}</strong></div>
         <a class="fh-textlink" href="{{ href | url }}">{{ link }}</a>
       </div>{% endmacro %}
-{% macro logo(href, img, label, invert=false) %}<li><a class="fh-logo" href="{{ href | url }}"><img src="{{ ('assets/home/' ~ img ~ '.svg') | url }}" alt=""{% if invert %} class="fh-inv"{% endif %}>{{ label }}</a></li>{% endmacro %}
+{% macro logo(href, img, label, invert=false) %}<a class="fh-logo" href="{{ href | url }}"><img src="{{ ('assets/home/' ~ img ~ '.svg') | url }}" alt=""{% if invert %} class="fh-inv"{% endif %}>{{ label }}</a>{% endmacro %}
 
 <div class="fh home-home">
 
@@ -89,7 +89,7 @@
         <input id="fh-rollout" type="range" min="0" max="100" step="1" value="25">
       </div>
       <div class="fh-rollout-field">
-        <div class="fh-field" role="img" data-fh-field aria-label="31 of 120 users get the new checkout."></div>
+        <div class="fh-field" data-fh-field aria-hidden="true"></div>
         <p><strong data-fh-summary>31 of 120 users get the new checkout.</strong> Users are assigned with flagd's own hashing, so raising the number never switches anyone back off.</p>
         <a class="fh-textlink" href="{{ 'reference/custom-operations/fractional-operation/' | url }}">Learn the targeting rules</a>
       </div>
@@ -138,26 +138,26 @@
     <p class="fh-lede">Your application uses an OpenFeature SDK with the flagd provider. Each logo links to its docs.</p>
     <h3 class="fh-logos-title">SDKs</h3>
     <ul class="fh-logos">
-      {{ logo('providers/go/', 'go', 'Go') }}
-      {{ logo('providers/java/', 'java', 'Java') }}
-      {{ logo('providers/nodejs/', 'nodejs', 'Node.js') }}
-      {{ logo('providers/dotnet/', 'dotnet', '.NET') }}
-      {{ logo('providers/python/', 'python', 'Python') }}
-      {{ logo('providers/rust/', 'rust', 'Rust', true) }}
-      {{ logo('providers/php/', 'php', 'PHP') }}
-      {{ logo('providers/web/', 'web', 'Web') }}
+      <li>{{ logo('providers/go/', 'go', 'Go') }}</li>
+      <li>{{ logo('providers/java/', 'java', 'Java') }}</li>
+      <li>{{ logo('providers/nodejs/', 'nodejs', 'Node.js') }}</li>
+      <li>{{ logo('providers/dotnet/', 'dotnet', '.NET') }}</li>
+      <li>{{ logo('providers/python/', 'python', 'Python') }}</li>
+      <li>{{ logo('providers/rust/', 'rust', 'Rust', true) }}</li>
+      <li>{{ logo('providers/php/', 'php', 'PHP') }}</li>
+      <li>{{ logo('providers/web/', 'web', 'Web') }}</li>
     </ul>
     <h3 class="fh-logos-title">Infrastructure</h3>
     <ul class="fh-logos">
-      {{ logo('reference/openfeature-operator/overview/', 'kubernetes', 'Kubernetes') }}
-      {{ logo('installation/#docker', 'docker', 'Docker') }}
-      {{ logo('reference/grpc-sync-service/', 'grpc', 'gRPC', true) }}
-      {{ logo('reference/monitoring/', 'opentelemetry', 'OpenTelemetry') }}
-      {{ logo('reference/monitoring/', 'prometheus', 'Prometheus') }}
-      {{ logo('concepts/syncs/', 'aws', 'Amazon S3', true) }}
-      {{ logo('concepts/syncs/', 'gcs', 'Google Cloud Storage') }}
-      {{ logo('concepts/syncs/', 'azure', 'Azure Blob') }}
-      {{ logo('reference/cloudflare-workers/', 'cloudflare', 'Cloudflare Workers') }}
+      <li>{{ logo('reference/openfeature-operator/overview/', 'kubernetes', 'Kubernetes') }}</li>
+      <li>{{ logo('installation/#docker', 'docker', 'Docker') }}</li>
+      <li>{{ logo('reference/grpc-sync-service/', 'grpc', 'gRPC', true) }}</li>
+      <li>{{ logo('reference/monitoring/', 'opentelemetry', 'OpenTelemetry') }}</li>
+      <li>{{ logo('reference/monitoring/', 'prometheus', 'Prometheus') }}</li>
+      <li>{{ logo('concepts/syncs/', 'aws', 'Amazon S3', true) }}</li>
+      <li>{{ logo('concepts/syncs/', 'gcs', 'Google Cloud Storage') }}</li>
+      <li>{{ logo('concepts/syncs/', 'azure', 'Azure Blob') }}</li>
+      <li>{{ logo('reference/cloudflare-workers/', 'cloudflare', 'Cloudflare Workers') }}</li>
     </ul>
   </section>
 

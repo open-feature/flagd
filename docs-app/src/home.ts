@@ -45,7 +45,6 @@ document$.subscribe(() => {
     document.querySelectorAll('[data-fh-pct]').forEach((el) => (el.textContent = String(pct)));
     document.querySelector('[data-fh-rest]')!.textContent = String(100 - pct);
     document.querySelector('[data-fh-summary]')!.textContent = summary;
-    field.setAttribute('aria-label', summary);
   };
 
   input.addEventListener('input', render);
