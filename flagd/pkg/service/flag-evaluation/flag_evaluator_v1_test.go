@@ -180,7 +180,12 @@ func TestConnectServiceV2_ResolveAll(t *testing.T) {
 				case float64:
 					val := got.Msg.Flags[flag.FlagKey].Value.(*evalV1.AnyFlag_DoubleValue)
 					require.Equal(t, v, val.DoubleValue)
+				default:
+					require.NotContains(t, got.Msg.Flags, flag.FlagKey)
 				}
+			}
+			if name == "unsupported-or-nil-values-do-not-panic" {
+				require.Len(t, got.Msg.Flags, len(tt.wantRes.Flags))
 			}
 		})
 	}
