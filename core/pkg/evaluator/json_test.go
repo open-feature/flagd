@@ -1805,3 +1805,81 @@ func TestTargetingVariantBehavior(t *testing.T) {
 		}
 	})
 }
+
+func TestInvalidVariantTypesDoNotLeakOrResolve(t *testing.T) {
+	const flagsJSON = `{
+		"flags": {
+			"bool-flag": {
+				"state": "ENABLED",
+				"variants": {"on": true, "off": false},
+				"defaultVariant": "on",
+				"metadata": {"source": "bool-source"}
+			},
+			"string-flag": {
+				"state": "ENABLED",
+				"variants": {"hello": "world"},
+				"defaultVariant": "hello",
+				"metadata": {"source": "string-source"}
+			},
+			"array-flag": {
+				"state": "ENABLED",
+				"variants": {"default": ["CA", "NY", "TX"]},
+				"defaultVariant": "default",
+				"metadata": {"source": "array-source"}
+			}
+		}
+	}`
+
+	evaluator := flagdEvaluator.NewJSON(logger.NewLogger(nil, false), store.NewFlags())
+	require.NoError(t, evaluator.SetState(sync.DataSync{FlagData: flagsJSON, Source: "testSource"}))
+
+	t.Run("ResolveAsAnyValue rejects unsupported array variant", func(t *testing.T) {
+		res := evaluator.ResolveAsAnyValue(context.Background(), "req-1", "array-flag", nil)
+		assert.Nil(t, res.Value)
+		assert.Equal(t, "default", res.Variant)
+		assert.Equal(t, model.ErrorReason, res.Reason)
+		assert.EqualError(t, res.Error, model.TypeMismatchErrorCode)
+		assert.Equal(t, map[string]interface{}{"source": "array-source"}, res.Metadata)
+	})
+
+	t.Run("ResolveAllValues without ProtoVersionKey returns TYPE_MISMATCH for array variant without leaking sibling values", func(t *testing.T) {
+		vals, _, err := evaluator.ResolveAllValues(context.Background(), "req-2", nil)
+		require.NoError(t, err)
+		require.Len(t, vals, 3)
+
+		byKey := make(map[string]flagdEvaluator.AnyValue, len(vals))
+		for _, v := range vals {
+			byKey[v.FlagKey] = v
+		}
+
+		assert.Equal(t, true, byKey["bool-flag"].Value)
+		assert.NoError(t, byKey["bool-flag"].Error)
+
+		assert.Equal(t, "world", byKey["string-flag"].Value)
+		assert.NoError(t, byKey["string-flag"].Error)
+
+		arr := byKey["array-flag"]
+		assert.Nil(t, arr.Value)
+		assert.Equal(t, "default", arr.Variant)
+		assert.Equal(t, model.ErrorReason, arr.Reason)
+		assert.EqualError(t, arr.Error, model.TypeMismatchErrorCode)
+		assert.Equal(t, map[string]interface{}{"source": "array-source"}, arr.Metadata)
+	})
+
+	t.Run("ResolveAllValues with ProtoVersionKey skips unsupported array variant without leaking sibling values", func(t *testing.T) {
+		ctx := context.WithValue(context.Background(), flagdEvaluator.ProtoVersionKey, "v1")
+		vals, _, err := evaluator.ResolveAllValues(ctx, "req-3", nil)
+		require.NoError(t, err)
+		require.Len(t, vals, 2)
+
+		byKey := make(map[string]flagdEvaluator.AnyValue, len(vals))
+		for _, v := range vals {
+			byKey[v.FlagKey] = v
+		}
+
+		assert.Equal(t, true, byKey["bool-flag"].Value)
+		assert.Equal(t, "world", byKey["string-flag"].Value)
+		_, hasArrayFlag := byKey["array-flag"]
+		assert.False(t, hasArrayFlag)
+	})
+}

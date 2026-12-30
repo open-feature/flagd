@@ -191,12 +191,14 @@ func (je *Resolver) ResolveAllValues(ctx context.Context, reqID string, context 
 	}
 
 	values := []AnyValue{}
-	var value interface{}
-	var variant string
-	var reason string
-	var metadata map[string]interface{}
 
 	for _, flag := range allFlags {
+		var value interface{}
+		var variant string
+		var reason string
+		var metadata map[string]interface{}
+		var err error
+
 		defaultValue := flag.Variants[flag.DefaultVariant]
 		switch defaultValue.(type) {
 		case bool:
@@ -379,13 +381,29 @@ func resolve[T constraints](ctx context.Context, reqID string, key string, conte
 		return zero, "", reason, metadata, nil
 	}
 
+	rawValue := variants[variant]
+	if !isSupportedVariantValue(rawValue) {
+		var zero T
+		return zero, variant, model.ErrorReason, metadata, errors.New(model.TypeMismatchErrorCode)
+	}
+
 	var ok bool
-	value, ok = variants[variant].(T)
+	value, ok = rawValue.(T)
 	if !ok {
 		return value, variant, model.ErrorReason, metadata, errors.New(model.TypeMismatchErrorCode)
 	}
 
 	return value, variant, reason, metadata, nil
+}
+
+// isSupportedVariantValue reports whether v has one of flagd's supported variant value types.
+func isSupportedVariantValue(v any) bool {
+	switch v.(type) {
+	case bool, string, float64, int, int64, map[string]any:
+		return true
+	default:
+		return false
+	}
 }
 
 // nolint: funlen

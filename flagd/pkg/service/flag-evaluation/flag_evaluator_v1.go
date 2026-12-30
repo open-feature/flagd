@@ -133,6 +133,8 @@ func (s *FlagEvaluationService) ResolveAll(
 					ObjectValue: val,
 				},
 			}
+		default:
+			continue
 		}
 		metadata, err := structpb.NewStruct(resolved.Metadata)
 		if err != nil {

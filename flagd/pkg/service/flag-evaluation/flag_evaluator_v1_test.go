@@ -87,6 +87,51 @@ func TestConnectServiceV2_ResolveAll(t *testing.T) {
 				},
 			},
 		},
+		"unsupported-or-nil-values-do-not-panic": {
+			req: &evalV1.ResolveAllRequest{},
+			evalRes: []evaluator.AnyValue{
+				{
+					Value:    true,
+					Variant:  "bool-true",
+					Reason:   model.StaticReason,
+					FlagKey:  "bool",
+					Metadata: map[string]any{"source": "valid"},
+				},
+				{
+					Value:    nil,
+					Variant:  "default",
+					Reason:   model.ErrorReason,
+					FlagKey:  "nil-flag",
+					Metadata: map[string]any{"source": "nil"},
+					Error:    errors.New(model.TypeMismatchErrorCode),
+				},
+				{
+					Value:    []any{"CA", "NY"},
+					Variant:  "default",
+					Reason:   model.StaticReason,
+					FlagKey:  "array-flag",
+					Metadata: map[string]any{"source": "array"},
+				},
+			},
+			metadataRes: model.Metadata{
+				"key": "value",
+			},
+			wantRes: &evalV1.ResolveAllResponse{
+				Metadata: &structpb.Struct{
+					Fields: map[string]*structpb.Value{
+						"key": structpb.NewStringValue("value"),
+					},
+				},
+				Flags: map[string]*evalV1.AnyFlag{
+					"bool": {
+						Value: &evalV1.AnyFlag_BoolValue{
+							BoolValue: true,
+						},
+						Reason: model.StaticReason,
+					},
+				},
+			},
+		},
 		"resolver error": {
 			req:     &evalV1.ResolveAllRequest{},
 			evalRes: []evaluator.AnyValue{},
