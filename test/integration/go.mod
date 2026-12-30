@@ -6,7 +6,7 @@ go 1.27
 require (
 	github.com/go-git/go-git/v5 v5.19.2
 	github.com/open-feature/go-sdk-contrib/providers/flagd v0.8.2
-	github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.3.0
+	github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.4.0
 	github.com/testcontainers/testcontainers-go v0.44.0
 )
 
@@ -32,7 +32,7 @@ require (
 	github.com/compose-spec/compose-go/v2 v2.13.0 // indirect
 	github.com/containerd/console v1.0.5 // indirect
 	github.com/containerd/containerd/api v1.11.1 // indirect
-	github.com/containerd/containerd/v2 v2.2.5 // indirect
+	github.com/containerd/containerd/v2 v2.2.10 // indirect
 	github.com/containerd/continuity v0.5.0 // indirect
 	github.com/containerd/errdefs v1.0.0 // indirect
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect

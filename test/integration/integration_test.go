@@ -156,6 +156,7 @@ func TestRPC(t *testing.T) {
 		TestbedDir:    "../../test-harness",
 		Image:         "local-testbed-image",
 		Tag:           getGitCommitNative(),
+		Strict:        true,
 		// needed to speed up reconnection to make reconnection tests faster
 		ExtraOptions: []flagd.ProviderOption{
 			flagd.WithRetryBackoffMs(100),
@@ -170,7 +171,9 @@ func TestRPC(t *testing.T) {
 	}
 
 	// Run tests with RPC-specific tags - exclude connection/event issues we won't tackle
-	tags := "@rpc && ~@unixsocket && ~@targetURI && ~@sync && ~@metadata && ~@grace && ~@events && ~@customCert && ~@reconnect && ~@caching && ~@forbidden && ~@fractional-v1 && ~@fractional-v2 && ~@deprecated"
+	base := "@rpc && ~@unixsocket && ~@targetURI && ~@sync && ~@grace && ~@events && ~@customCert && ~@reconnect && ~@caching && ~@forbidden && ~@fractional-v1 && ~@fractional-v2 && ~@deprecated"
+	// godog ORs comma-separated clauses; @metadata runs only for resolve
+	tags := base + " && ~@metadata," + base + " && @resolve"
 
 	if err := runner.RunGherkinTestsWithSubtests(t, featurePaths, tags); err != nil {
 		t.Fatalf("Gherkin tests failed: %v", err)
@@ -186,6 +189,7 @@ func TestInProcess(t *testing.T) {
 		TestbedDir:    "../../test-harness",
 		Image:         "local-testbed-image",
 		Tag:           getGitCommitNative(),
+		Strict:        true,
 		// needed to speed up reconnection to make reconnection tests faster
 		ExtraOptions: []flagd.ProviderOption{
 			flagd.WithRetryBackoffMs(100),
@@ -204,7 +208,9 @@ func TestInProcess(t *testing.T) {
 	// not the local flagd evaluator code. The goal is to verify the sync.proto interface,
 	// not to fully test the go in-process provider (that happens in go-sdk-contrib).
 	// Many tags are excluded because they require a more complex testbed than what's built here.
-	tags := "@in-process && ~@unixsocket && ~@metadata && ~@contextEnrichment && ~@customCert && ~@forbidden && ~@sync-port && ~@sync-payload && ~@fractional-v1 && ~@fractional-v2 && ~@deprecated"
+	base := "@in-process && ~@unixsocket && ~@contextEnrichment && ~@customCert && ~@forbidden && ~@sync-port && ~@sync-payload && ~@fractional-v1 && ~@fractional-v2 && ~@deprecated"
+	// godog ORs comma-separated clauses; @metadata runs only for resolve
+	tags := base + " && ~@metadata," + base + " && @resolve"
 
 	if err := runner.RunGherkinTestsWithSubtests(t, featurePaths, tags); err != nil {
 		t.Fatalf("Gherkin tests failed: %v", err)

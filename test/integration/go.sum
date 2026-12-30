@@ -63,8 +63,8 @@ github.com/containerd/console v1.0.5 h1:R0ymNeydRqH2DmakFNdmjR2k0t7UPuiOV/N/27/q
 github.com/containerd/console v1.0.5/go.mod h1:YynlIjWYF8myEu6sdkwKIvGQq+cOckRm6So2avqoYAk=
 github.com/containerd/containerd/api v1.11.1 h1:h8nfoDW9+fNsC/9TwiAHj8B1GzXKtR4eFtkhi/X5RLU=
 github.com/containerd/containerd/api v1.11.1/go.mod h1:CaQFRu+N1MtbgL6JDOJLUB1hCKESU1lD6MuTJhgtdlw=
-github.com/containerd/containerd/v2 v2.2.5 h1:KTFzB02LviYmmfRmz8r9UFd+n6YlddVFK+5lbgQXUTU=
-github.com/containerd/containerd/v2 v2.2.5/go.mod h1:5t2+xFv2dGd/iDYp9Z8DXB4cmWrWQi1XqxGJPS2gBzU=
+github.com/containerd/containerd/v2 v2.2.10 h1:sZ70S6CLnQHa9tu7xTRJAbJUBl57FqdYYRb7Fh4u73A=
+github.com/containerd/containerd/v2 v2.2.10/go.mod h1:lTw+wrjREio28N9+3umHS73C6Cs1mxrhczBcAliInuI=
 github.com/containerd/continuity v0.5.0 h1:7a85HZpCSs+1Zps0Ee3DPSuAWY+0SJM1JNM51nlEVDg=
 github.com/containerd/continuity v0.5.0/go.mod h1:/lNJvtJKUQStBzpVQ1+rasXO1LAWtUQssk28EZvJ3nE=
 github.com/containerd/errdefs v1.0.0 h1:tg5yIfIlQIrxYtu9ajqY42W3lpS19XqdxRQeEwYG8PI=
@@ -346,8 +346,8 @@ github.com/open-feature/go-sdk v1.20.1 h1:HXSvpFCPBh+JOZbky2vW9wxT+GObZSJiHgIzPQ
 github.com/open-feature/go-sdk v1.20.1/go.mod h1:Oav12dNgWWmBwmuGSE7ZghgMOcAzx9oN2QJwRENHzBM=
 github.com/open-feature/go-sdk-contrib/providers/flagd v0.8.2 h1:EkCjHAQ8ek4HDdCnk0k8deFPmpNilhjqDFQNyMWPfAU=
 github.com/open-feature/go-sdk-contrib/providers/flagd v0.8.2/go.mod h1:nrj+o8mPrfgnrRszB4sPDl/gjenj2H7jsD6G9Kd7A0o=
-github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.3.0 h1:cDlCYOz869EXw1xi/2Ub6OwPetOEspCvaP9Wj+Rv18Q=
-github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.3.0/go.mod h1:1lOebLNEhcld8SAjzl4mTbqhSbREQGeRFIq8yXES7M4=
+github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.4.0 h1:EX61hycgyCwk/PN2m319aOES3kG/FBn9Tw603hXr6PI=
+github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.4.0/go.mod h1:NJaFjngVoSiCLhjuRmrnvhegVcvi7KIUEExC9bAwDGM=
 github.com/opencontainers/go-digest v1.0.0 h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=
 github.com/opencontainers/go-digest v1.0.0/go.mod h1:0JzlMkj0TRzQZfJkVvzbP0HBR3IKzErnv2BNG4W4MAM=
 github.com/opencontainers/image-spec v1.1.1 h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJwooC2xJA040=
