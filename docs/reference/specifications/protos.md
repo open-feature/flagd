@@ -4,6 +4,7 @@
 
 
 ## flagd/evaluation/v1/evaluation.proto
+DEPRECATED; use flagd.evaluation.v2
 Flag evaluation API
 
 This proto forms the basis of a flag-evaluation API.

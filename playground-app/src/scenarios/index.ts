@@ -14,6 +14,7 @@ import { steppedRollout } from "./stepped-rollout";
 import { sharedEvaluators } from "./share-evaluators";
 import { targetingKey } from "./targeting-key";
 import { flagMetadata } from "./flag-metadata";
+import { customReason } from "./custom-reason";
 import { codeDefault } from "./code-default";
 import { gradualRollout } from "./gradual-rollout";
 
@@ -34,6 +35,7 @@ export const scenarios = {
   "Boolean variant shorthand": booleanShorthand,
   "Targeting key": targetingKey,
   "Flag metadata": flagMetadata,
+  "Custom reason and metadata": customReason,
   "Code default": codeDefault,
 } satisfies { [name: string]: Scenario };
 
