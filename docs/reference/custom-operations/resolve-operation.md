@@ -17,7 +17,7 @@ The variant is coerced like a plain targeting result: booleans become `"true"` o
 
 A `null` variant falls back like a plain `null` result: to `defaultVariant`, or to the caller's code default if there is none.
 
-The reason is free-form, and replaces the reason the equivalent plain result would report (`TARGETING_MATCH` for a variant, `DEFAULT` for `null`); a missing or null reason keeps it.
+The reason is free-form, and replaces the reason the equivalent plain result would report (`TARGETING_MATCH` for a variant, `DEFAULT` for `null`); a missing, null, or empty (`""`) reason keeps it.
 
 Standard reasons such as `DISABLED` are passed through like any other; they never change the outcome, so use them sensibly.
 
