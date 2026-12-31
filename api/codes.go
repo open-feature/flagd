@@ -2,7 +2,7 @@ package flagdapi
 
 import "errors"
 
-// Resolution reasons, as defined by flagd.
+// Resolution reasons flagd reports. The reason of a resolution is free-form: a targeting rule may set any other.
 const (
 	ReasonStatic         = "STATIC"
 	ReasonDefault        = "DEFAULT"
@@ -11,8 +11,6 @@ const (
 	ReasonDisabled       = "DISABLED"
 	ReasonUnknown        = "UNKNOWN"
 	ReasonError          = "ERROR"
-	// ReasonFallback means the flag has no default variant and the caller's default value applies.
-	ReasonFallback = "FALLBACK"
 )
 
 // Evaluation error codes, as defined by flagd.

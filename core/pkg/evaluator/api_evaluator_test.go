@@ -109,18 +109,45 @@ func TestAPIEvaluatorResolves(t *testing.T) {
 	})
 
 	t.Run("disabled", func(t *testing.T) {
-		_, _, reason, _, err := e.ResolveBooleanValue(ctx, "disabled-flag", nil)
-		if err != nil || reason != flagdapi.ReasonDisabled {
-			t.Fatalf("got reason %q, error %v, want %q", reason, err, flagdapi.ReasonDisabled)
+		_, variant, reason, _, err := e.ResolveBooleanValue(ctx, "disabled-flag", nil)
+		if err != nil || variant != "" || reason != flagdapi.ReasonDisabled {
+			t.Fatalf("got %q, %q, %v, want no variant and reason %q", variant, reason, err, flagdapi.ReasonDisabled)
 		}
 	})
 
 	t.Run("no default variant", func(t *testing.T) {
 		_, variant, reason, _, err := e.ResolveBooleanValue(ctx, "no-default-flag", nil)
-		if err != nil || variant != "" || reason != flagdapi.ReasonFallback {
-			t.Fatalf("got %q, %q, %v, want reason %q", variant, reason, err, flagdapi.ReasonFallback)
+		if err != nil || variant != "" || reason != flagdapi.ReasonDefault {
+			t.Fatalf("got %q, %q, %v, want no variant and reason %q", variant, reason, err, flagdapi.ReasonDefault)
 		}
 	})
+}
+
+// The reason of a resolve rule is free-form: it never decides whether there is a value, the variant does.
+func TestAPIEvaluatorResolveReasons(t *testing.T) {
+	tests := []struct {
+		name, rule             string
+		value, variant, reason string
+	}{
+		{"variant with DISABLED", `["on", "DISABLED"]`, "yes", "on", "DISABLED"},
+		{"variant with FALLBACK", `["on", "FALLBACK"]`, "yes", "on", "FALLBACK"},
+		{"no variant with a custom reason", `[null, "HOLDOUT"]`, "", "", "HOLDOUT"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			e := newAPIEvaluator(t)
+			flags := `{"flags": {"f": {"state": "ENABLED", "variants": {"on": "yes"}, "targeting": {"resolve": ` +
+				test.rule + `}}}}`
+			if err := e.SetFlags(flags); err != nil {
+				t.Fatalf("SetFlags: %v", err)
+			}
+			value, variant, reason, _, err := e.ResolveStringValue(context.Background(), "f", nil)
+			if err != nil || value != test.value || variant != test.variant || reason != test.reason {
+				t.Fatalf("got %q, %q, %q, %v, want %q, %q, %q",
+					value, variant, reason, err, test.value, test.variant, test.reason)
+			}
+		})
+	}
 }
 
 func TestAPIEvaluatorChangedKeysAndFlagSetMetadata(t *testing.T) {

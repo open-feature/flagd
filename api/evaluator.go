@@ -24,11 +24,12 @@ import "context"
 //
 // # Resolution results
 //
-// The Resolve methods return the value, the variant, the reason, the flag metadata and an error. The reason is
-// one of the Reason* constants. Two reasons tell the provider to return the caller's default value:
-// ReasonDisabled (the flag is disabled) and ReasonFallback (the flag has no default variant, so the code default
-// applies; the provider reports it as ReasonDefault). The metadata is the flag's metadata, including the
-// flag set metadata it inherits; it may be nil.
+// The Resolve methods return the value, the variant, the reason, the flag metadata and an error. The metadata is
+// the flag's metadata, including the flag set metadata it inherits; it may be nil.
+//
+// No variant means no value: without an error, an empty variant tells the provider to return the caller's
+// default value, for example for a disabled flag or a flag without a default variant. The reason is free-form
+// and passed on as it is; the Reason* constants are the reasons flagd itself reports.
 //
 // # Errors
 //
