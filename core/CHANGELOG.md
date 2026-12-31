@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/open-feature/flagd/compare/core/v0.20.0...core/v0.20.1) (2026-12-31)
+
+
+### 🐛 Bug Fixes
+
+* match targeting variants with JSON-escaped characters ([#2121](https://github.com/open-feature/flagd/issues/2121)) ([fd65436](https://github.com/open-feature/flagd/commit/fd65436675af7fd5dbf02e0baefe8033da53d436))
+
 ## [0.20.0](https://github.com/open-feature/flagd/compare/core/v0.19.3...core/v0.20.0) (2026-12-24)
 
 
