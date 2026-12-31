@@ -21,7 +21,7 @@ require (
 	github.com/hashicorp/go-memdb v1.3.5 // indirect
 	github.com/hashicorp/golang-lru v0.5.4 // indirect
 	github.com/open-feature/flagd-schemas v0.2.17 // indirect
-	github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.3 // indirect
+	github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.5 // indirect
 	github.com/open-feature/flagd/api v0.0.0-20261209085230-c0761fcc1928 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect

@@ -33,8 +33,8 @@ github.com/hashicorp/golang-lru v0.5.4 h1:YDjusn29QI/Das2iO9M0BHnIbxPeyuCHsjMW+l
 github.com/hashicorp/golang-lru v0.5.4/go.mod h1:iADmTwqILo4mZ8BN3D2Q6+9jd8WM5uGBxy+E8yxSoD4=
 github.com/open-feature/flagd-schemas v0.2.17 h1:du5Vr8q/vbmL+Wo8V4EvHfwSLvzd0icvSJwUait1lNI=
 github.com/open-feature/flagd-schemas v0.2.17/go.mod h1:C0jnJ4C3j2LzGuqKgLDdTsdfKEWQp6sOHZyxu3QohFU=
-github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.3 h1:5ycZXV2JSglYUEENoLMIBj1E5n/9yoOipRTQCnd/768=
-github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.3/go.mod h1:ZK4xNkkuoLwoXmOAYXDDITo6C/Sb8dLl4D1m6E4AsSA=
+github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.5 h1:ILIR5h/OxVq3xD7np9DCcRdtpkgvS5sYbB36zhvD2yQ=
+github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.5/go.mod h1:ZK4xNkkuoLwoXmOAYXDDITo6C/Sb8dLl4D1m6E4AsSA=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 h1:KRzFb2m7YtdldCEkzs6KqmJw4nqEVZGK7IN2kJkjTuQ=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.2/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/spf13/pflag v1.0.10 h1:4EBh2KAYBwaONj6b2Ye1GiHfwjqyROoF4RwYO+vPwFk=

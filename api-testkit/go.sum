@@ -18,8 +18,8 @@ github.com/hashicorp/go-uuid v1.0.2/go.mod h1:6SBZvOh/SIDV7/2o3Jml5SYk/TvGqwFJ/b
 github.com/hashicorp/golang-lru v0.5.0/go.mod h1:/m3WP610KZHVQ1SGc6re/UDhFvYD7pJ4Ao+sR/qLZy8=
 github.com/hashicorp/golang-lru v0.5.4 h1:YDjusn29QI/Das2iO9M0BHnIbxPeyuCHsjMW+lJfyTc=
 github.com/hashicorp/golang-lru v0.5.4/go.mod h1:iADmTwqILo4mZ8BN3D2Q6+9jd8WM5uGBxy+E8yxSoD4=
-github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.3 h1:5ycZXV2JSglYUEENoLMIBj1E5n/9yoOipRTQCnd/768=
-github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.3/go.mod h1:ZK4xNkkuoLwoXmOAYXDDITo6C/Sb8dLl4D1m6E4AsSA=
+github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.5 h1:ILIR5h/OxVq3xD7np9DCcRdtpkgvS5sYbB36zhvD2yQ=
+github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.5/go.mod h1:ZK4xNkkuoLwoXmOAYXDDITo6C/Sb8dLl4D1m6E4AsSA=
 github.com/open-feature/flagd/api v0.0.0-20261209085230-c0761fcc1928 h1:9pCmvfyohVLIQIjRHSnh5qfrOAOSoEafZAEtnbP3IQU=
 github.com/open-feature/flagd/api v0.0.0-20261209085230-c0761fcc1928/go.mod h1:Fc1T7vpwEHK4C9iiNTSUUoc3+FOXfaWXvAXQrgV99bQ=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=

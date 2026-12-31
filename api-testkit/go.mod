@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/cucumber/godog v0.16.0
-	github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.3
+	github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.5
 	github.com/open-feature/flagd/api v0.0.0-20261209085230-c0761fcc1928
 )
 
