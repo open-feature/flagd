@@ -36,6 +36,7 @@
     "api-testkit": {
       "release-type": "go",
       "package-name": "api-testkit",
+      "initial-version": "0.0.1",
       "versioning": "default",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true
