@@ -2,7 +2,7 @@
   publish = "site"
   # https://docs.netlify.com/configure-builds/ignore-builds/
   # always build if there's no usable cache (CACHED_COMMIT_REF == COMMIT_REF)
-  ignore = "[ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF netlify.toml mkdocs.yml requirements.txt ./docs/"
+  ignore = "[ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF netlify.toml mkdocs.yml requirements.txt ./docs/ ./overrides/"
   command = "mkdocs build"
 
 [[headers]]

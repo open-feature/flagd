@@ -22,7 +22,7 @@ ignores:
   - "**/CHANGELOG.md"
   - ".venv"
   - "node_modules"
-  - "playground-app/node_modules"
+  - "docs-app/node_modules"
   - "tmp"
   - "**/protos.md"           # auto-generated
   - "docs/playground"        # auto-generated
