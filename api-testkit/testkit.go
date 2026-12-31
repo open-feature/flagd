@@ -97,7 +97,7 @@ func Run(t *testing.T, newEvaluator EvaluatorFactory, opts ...Option) {
 	}
 
 	suite := godog.TestSuite{
-		Name: "flagd-evaluator-testkit",
+		Name: "flagd-api-testkit",
 		ScenarioInitializer: func(sc *godog.ScenarioContext) {
 			initializeScenario(sc, newEvaluator)
 		},
@@ -111,7 +111,7 @@ func Run(t *testing.T, newEvaluator EvaluatorFactory, opts ...Option) {
 		},
 	}
 	if status := suite.Run(); status != 0 {
-		t.Fatalf("flagd evaluator testkit failed with status %d", status)
+		t.Fatalf("flagd-api testkit failed with status %d", status)
 	}
 }
 
