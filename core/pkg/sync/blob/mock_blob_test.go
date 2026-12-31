@@ -55,6 +55,12 @@ func (mb *MockBlob) SetObject(etag string, modTime time.Time, content string) {
 	mb.drv.content = []byte(content)
 }
 
+// SetAttributesError makes every attribute lookup fail with err until it is
+// cleared with nil, simulating an unreachable store or a missing object.
+func (mb *MockBlob) SetAttributesError(err error) {
+	mb.drv.attrErr = err
+}
+
 // Reads reports how many full-object fetches (NewRangeReader calls) have happened
 func (mb *MockBlob) Reads() int {
 	return int(mb.drv.reads.Load())
@@ -71,9 +77,13 @@ type fakeBlobDriver struct {
 	content  []byte
 	reads    atomic.Int64 // number of NewRangeReader calls, i.e. full-object fetches
 	revision int          // monotonically bumped by AddObject to mint fresh ETags
+	attrErr  error        // when set, Attributes fails with this error
 }
 
 func (d *fakeBlobDriver) Attributes(_ context.Context, _ string) (*driver.Attributes, error) {
+	if d.attrErr != nil {
+		return nil, d.attrErr
+	}
 	return &driver.Attributes{
 		ContentType: "application/json",
 		ModTime:     d.modTime,

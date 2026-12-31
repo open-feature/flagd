@@ -2,6 +2,7 @@ package blob
 
 import (
 	"context"
+	"errors"
 	"log"
 	stdsync "sync"
 	"testing"
@@ -9,7 +10,12 @@ import (
 
 	"github.com/open-feature/flagd/core/pkg/logger"
 	"github.com/open-feature/flagd/core/pkg/sync"
+	"github.com/open-feature/flagd/core/pkg/sync/syncmetrics"
 	synctesting "github.com/open-feature/flagd/core/pkg/sync/testing"
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
+	msdk "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 func TestBlobSync(t *testing.T) {
@@ -412,4 +418,75 @@ func TestBlobSync_ConcurrentChanges(t *testing.T) {
 
 	wg.Wait()
 	close(ch) // all sends are done; stop the drainer
+}
+
+// pollCounts collects the feature_flag.flagd.sync.client.poll counter by result.
+func pollCounts(t *testing.T, reader *msdk.ManualReader) map[string]int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+	counts := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "feature_flag.flagd.sync.client.poll" {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				result, _ := dp.Attributes.Value(attribute.Key(syncmetrics.AttrResult))
+				uri, _ := dp.Attributes.Value(attribute.Key(syncmetrics.AttrURI))
+				typ, _ := dp.Attributes.Value(attribute.Key(syncmetrics.AttrType))
+				require.Equal(t, "xyz://b/flags.json", uri.AsString())
+				require.Equal(t, syncmetrics.SourceBlob, typ.AsString())
+				counts[result.AsString()] = dp.Value
+			}
+		}
+	}
+	return counts
+}
+
+func TestBlobSync_RecordsPollResult(t *testing.T) {
+	reader := msdk.NewManualReader()
+	recorder := syncmetrics.NewRecorder(msdk.NewMeterProvider(msdk.WithReader(reader)))
+
+	mockPoller := synctesting.NewMockPoller()
+	blobMock := NewMockBlob("xyz")
+	blobSync := &Sync{
+		Bucket:              "xyz://b/",
+		Object:              "flags.json",
+		BlobURLMux:          blobMock.URLMux(),
+		Poller:              mockPoller,
+		Logger:              logger.NewLogger(nil, false),
+		SyncMetricsRecorder: recorder,
+	}
+	ch := make(chan sync.DataSync, 1)
+	blobMock.AddObject("{\"flags\":{}}")
+
+	// The initial fetch is not a scheduled poll and must not be counted.
+	require.NoError(t, blobSync.Sync(context.Background(), ch))
+	<-ch
+	require.Empty(t, pollCounts(t, reader))
+
+	// A poll that publishes a change is ok.
+	tickWithConfigChange(t, mockPoller, ch, blobMock, "{\"flags\":{\"a\":{}}}", "{\"flags\":{\"a\":{}}}")
+	require.Equal(t, map[string]int64{syncmetrics.ResultOK: 1}, pollCounts(t, reader))
+
+	// A poll that finds the object unchanged is still ok.
+	tickWithoutConfigChange(t, mockPoller, ch)
+	require.Equal(t, map[string]int64{syncmetrics.ResultOK: 2}, pollCounts(t, reader))
+
+	// A failing poll is an error.
+	blobMock.SetAttributesError(errors.New("bucket unreachable"))
+	mockPoller.Tick()
+	expectNoUpdate(t, ch)
+	require.Equal(t, map[string]int64{syncmetrics.ResultOK: 2, syncmetrics.ResultError: 1}, pollCounts(t, reader))
+
+	// Recovery goes back to ok.
+	blobMock.SetAttributesError(nil)
+	tickWithoutConfigChange(t, mockPoller, ch)
+	require.Equal(t, map[string]int64{syncmetrics.ResultOK: 3, syncmetrics.ResultError: 1}, pollCounts(t, reader))
+
+	// ReSync is not a scheduled poll and must not be counted.
+	require.NoError(t, blobSync.ReSync(context.Background(), ch))
+	<-ch
+	require.Equal(t, map[string]int64{syncmetrics.ResultOK: 3, syncmetrics.ResultError: 1}, pollCounts(t, reader))
 }
