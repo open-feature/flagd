@@ -12,13 +12,10 @@ import (
 	"golang.org/x/exp/maps"
 )
 
-// maxContextDepth bounds the check for JSON-native context, so a cyclic
-// context falls back to encoding, which reports the cycle.
+// maxContextDepth bounds the JSON-native check; deeper (or cyclic) context falls back to encoding
 const maxContextDepth = 1000
 
-// applyTargeting applies the flag's targeting to data. It uses the targeting
-// the store decoded when the flag was loaded, and decodes it only for a flag
-// that did not pass through the store.
+// applyTargeting uses the decoded targeting if present (must match Targeting), else decodes Targeting
 func applyTargeting(flag model.Flag, data map[string]any) (any, error) {
 	rule, ok := flag.ParsedTargeting()
 	if !ok {
@@ -29,9 +26,7 @@ func applyTargeting(flag model.Flag, data map[string]any) (any, error) {
 	return jsonlogic.ApplyInterface(rule, data)
 }
 
-// targetingData is the data targeting is applied to: the evaluation context
-// with the $flagd properties. A context that holds only JSON values is used as
-// it is; any other is encoded and decoded, as JsonLogic takes only JSON values.
+// targetingData is the context plus $flagd; context that isn't JSON native is encoded and decoded
 func targetingData(log *logger.Logger, context map[string]any, properties flagdProperties) (map[string]any, error) {
 	if _, ok := context[flagdPropertiesKey]; ok {
 		log.Debug("overwriting $flagd properties in the context")
@@ -65,9 +60,7 @@ func targetingData(log *logger.Logger, context map[string]any, properties flagdP
 	return decoded, nil
 }
 
-// isJSONNative reports whether value is made only of the types encoding/json
-// decodes to, with values that encode and decode back unchanged: valid UTF-8
-// strings and finite numbers. A nil slice or map is not: it encodes as null.
+// isJSONNative reports whether value round-trips through encoding/json unchanged (nil slices/maps don't)
 func isJSONNative(value any, depth int) bool {
 	if depth > maxContextDepth {
 		return false
@@ -96,8 +89,7 @@ func isJSONNative(value any, depth int) bool {
 	}
 }
 
-// isJSONNativeObject reports whether every key and value of object is JSON
-// native. A nil object has none, as a nil context does.
+// isJSONNativeObject reports whether every key and value of object is JSON native
 func isJSONNativeObject(object map[string]any, depth int) bool {
 	for key, item := range object {
 		if !utf8.ValidString(key) || !isJSONNative(item, depth+1) {
@@ -107,9 +99,7 @@ func isJSONNativeObject(object map[string]any, depth int) bool {
 	return true
 }
 
-// targetingVariant is the variant a targeting result names, or isNull for a
-// null result. A string result is the variant; any other result is named by
-// its JSON encoding without quotes.
+// targetingVariant is the variant a result names: a string as-is, anything else by its JSON encoding
 func targetingVariant(output any) (variant string, isNull bool, err error) {
 	if output == nil {
 		return "", true, nil

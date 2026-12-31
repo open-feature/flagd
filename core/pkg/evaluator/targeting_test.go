@@ -56,8 +56,7 @@ func TestTargetingVariant(t *testing.T) {
 	}
 }
 
-// encodedData is the context with the $flagd properties, encoded and decoded,
-// as evaluation built it before it used JSON-native context as it is.
+// encodedData is the context plus $flagd, encoded and decoded as before the JSON-native shortcut
 func encodedData(context map[string]any, properties flagdProperties) (map[string]any, error) {
 	data := map[string]any{}
 	for key, value := range context {
@@ -152,8 +151,7 @@ func TestApplyTargetingDecodesFlagsTheStoreDidNotLoad(t *testing.T) {
 	assert.Nil(t, parsed)
 }
 
-// Every evaluation of a flag shares the targeting the store decoded; run with
-// -race to check that evaluation only reads it.
+// evaluations share the decoded targeting; run with -race to check they only read it
 func TestConcurrentEvaluationsShareParsedTargeting(t *testing.T) {
 	const config = `{"flags": {"flag": {
 		"state": "ENABLED", "defaultVariant": "off", "variants": {"on": true, "off": false},
@@ -179,16 +177,14 @@ func TestConcurrentEvaluationsShareParsedTargeting(t *testing.T) {
 	wg.Wait()
 }
 
-// operatorCase is a rule using one JsonLogic operator flagd registers, reading
-// nested context, and the rule's result for operatorContext as JSON.
+// operatorCase is a rule using one registered operator, and its result for operatorContext as JSON
 type operatorCase struct {
 	name string
 	rule string
 	want string
 }
 
-// operatorCases cover every operator, so a rule that changes its own
-// arguments or the context shows up as a changed rule or context.
+// operatorCases cover every operator, to catch any that mutates its args or the context
 var operatorCases = []operatorCase{
 	{"and", `{"and": [{"var": "user.email"}, {"or": [false, {"var": "user.profile.age"}]}]}`, `30`},
 	{"or", `{"or": [false, {"var": "user.tags"}]}`, `["a","b"]`},
@@ -261,9 +257,7 @@ func copyJSON(t *testing.T, value any) any {
 	return copied
 }
 
-// Every evaluation of a flag shares the targeting the store decoded, and
-// applies it to the caller's context without copying it, so no operator may
-// change its arguments or the context.
+// evaluations share decoded targeting and the caller's context, so no operator may mutate either
 func TestEvaluationChangesNeitherTargetingNorContext(t *testing.T) {
 	flags := map[string]any{}
 	for _, c := range operatorCases {
@@ -310,8 +304,7 @@ func TestEvaluationChangesNeitherTargetingNorContext(t *testing.T) {
 				assert.Equal(t, "a@faas.com", results[0].Metadata["source"])
 				return
 			}
-			// the operator's own result, so a rule that ran into a missing
-			// value, and did nothing, fails here
+			// the operator's own result, so a rule that silently hit a missing value fails
 			flag, err := model.Flag{Key: c.name, Targeting: json.RawMessage(c.rule)}.WithParsedTargeting()
 			require.NoError(t, err)
 			data, err := targetingData(logger.NewLogger(nil, false), operatorContext(), flagdProperties{FlagKey: c.name})

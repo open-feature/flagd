@@ -800,9 +800,7 @@ func TestQueryMetadata(t *testing.T) {
 	assert.Equal(t, metadata, model.Metadata{"source": otherSource}, "metadata did not match expected")
 }
 
-// A flag taken from the store carries its decoded targeting; storing it again
-// with targeting that does not decode must drop the decoded copy, so
-// evaluation reports the parse error instead of applying the old rule.
+// re-storing a flag whose targeting no longer decodes must drop the stale decoded rule
 func TestUpdateDropsDecodedTargetingThatNoLongerDecodes(t *testing.T) {
 	const source = "testSource"
 	s, err := NewStore(logger.NewLogger(nil, false), []string{source})

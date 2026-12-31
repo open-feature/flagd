@@ -18,11 +18,9 @@ type Flag struct {
 	Source         string          `json:"source"`
 	Metadata       Metadata        `json:"metadata,omitempty"`
 
-	// parsedTargeting is Targeting decoded once, shared by every copy of the
-	// flag. Evaluation only reads it. targetingParsed tells a decoded JSON null
-	// from targeting not yet decoded.
+	// decoded Targeting, shared by all copies and read-only; refresh with WithParsedTargeting when Targeting changes
 	parsedTargeting any
-	targetingParsed bool
+	targetingParsed bool // distinguishes a decoded JSON null from not decoded
 }
 
 type Evaluators struct {
@@ -31,9 +29,9 @@ type Evaluators struct {
 
 type Metadata = map[string]interface{}
 
-// WithParsedTargeting returns the flag with its targeting decoded, so
-// evaluations can apply it without decoding it each time. A flag whose
-// Targeting changes afterwards needs WithParsedTargeting again.
+// WithParsedTargeting returns the flag with its targeting decoded,
+// so evaluations can apply it without decoding it each time.
+// Call it again whenever Targeting changes, or evaluation applies the stale rule.
 func (f Flag) WithParsedTargeting() (Flag, error) {
 	f.parsedTargeting, f.targetingParsed = nil, false
 	if len(f.Targeting) == 0 {
@@ -47,8 +45,7 @@ func (f Flag) WithParsedTargeting() (Flag, error) {
 	return f, nil
 }
 
-// ParsedTargeting returns the targeting WithParsedTargeting decoded, and false
-// when it was not decoded.
+// ParsedTargeting returns the decoded targeting, and false if it was not decoded
 func (f Flag) ParsedTargeting() (any, bool) {
 	return f.parsedTargeting, f.targetingParsed
 }

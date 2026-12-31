@@ -11,8 +11,7 @@ import (
 	"github.com/open-feature/flagd/core/pkg/sync"
 )
 
-// bulkFlagConfig is n flags: 40% static, 30% an "in" list of 20 tenants, 20%
-// a fractional split, and 10% a user rule falling back to a split.
+// bulkFlagConfig is n flags: 40% static, 30% "in" list, 20% fractional, 10% rule then fractional
 func bulkFlagConfig(b *testing.B, n int) string {
 	b.Helper()
 	tenants := make([]any, 20)

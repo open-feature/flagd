@@ -61,8 +61,8 @@ type variantEvaluator func(context.Context, string, string, map[string]any) (
 
 // Deprecated - this will be remove in the next release
 //
-// evalFunc must not change its arguments: every evaluation of a flag shares
-// the flag's decoded targeting, and the caller's context.
+// evalFunc must not change its arguments;
+// evaluations share the flag's decoded targeting and the caller's context.
 func WithEvaluator(name string, evalFunc func(interface{}, interface{}) interface{}) JSONEvaluatorOption {
 	return func(_ *JSON) {
 		jsonlogic.AddOperator(name, evalFunc)
