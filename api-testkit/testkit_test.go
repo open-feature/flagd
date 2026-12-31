@@ -126,44 +126,42 @@ func (e stubEvaluator) ResolveObjectValue(context.Context, string, map[string]an
 	return nil, e.variant, e.reason, nil, nil
 }
 
-// A flag without a defaultVariant must report FALLBACK at the evaluator level, although the testbed feature
-// expects DEFAULT; plain DEFAULT with no variant fails.
-func TestNoDefaultVariantReasonIsStrict(t *testing.T) {
-	const flags = `{"flags": {
-		"no-default": {"state": "ENABLED", "variants": {"on": true, "off": false}},
-		"null-default": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": null},
-		"with-default": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": "on"}
-	}}`
-	run := func(evaluator stubEvaluator, key, expectedReason string) error {
-		s := &scenario{flags: flags, context: map[string]any{}}
-		s.newEvaluator = func(string) (Evaluator, error) { return evaluator, nil }
-		if err := s.anEvaluator(); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.aFlag("Boolean", key, "false"); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.evaluate(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.valueShouldBe("false"); err != nil {
-			t.Fatal(err)
-		}
-		return s.reasonShouldBe(expectedReason)
+// Whether there is a value follows from the variant, never from the reason, which is compared as it is.
+func TestValueFollowsTheVariant(t *testing.T) {
+	tests := []struct {
+		name      string
+		evaluator stubEvaluator
+		value     string
+	}{
+		{"no variant", stubEvaluator{reason: flagdapi.ReasonDefault}, "true"},
+		{"no variant, custom reason", stubEvaluator{reason: "HOLDOUT"}, "true"},
+		{"no variant, disabled", stubEvaluator{reason: flagdapi.ReasonDisabled}, "true"},
+		{"variant", stubEvaluator{variant: "off", reason: flagdapi.ReasonStatic}, "false"},
+		{"variant, reason DISABLED", stubEvaluator{variant: "off", reason: flagdapi.ReasonDisabled}, "false"},
+		{"variant, reason FALLBACK", stubEvaluator{variant: "off", reason: "FALLBACK"}, "false"},
 	}
-
-	for _, key := range []string{"no-default", "null-default"} {
-		if err := run(stubEvaluator{reason: flagdapi.ReasonDefault}, key, "DEFAULT"); err == nil {
-			t.Errorf("%s: plain DEFAULT with no variant should fail", key)
-		}
-		if err := run(stubEvaluator{reason: flagdapi.ReasonFallback}, key, "DEFAULT"); err != nil {
-			t.Errorf("%s: FALLBACK should pass: %v", key, err)
-		}
-	}
-	if err := run(stubEvaluator{variant: "off", reason: flagdapi.ReasonDefault}, "with-default", "DEFAULT"); err != nil {
-		t.Errorf("with-default: DEFAULT should pass: %v", err)
-	}
-	if err := run(stubEvaluator{reason: flagdapi.ReasonFallback}, "with-default", "DEFAULT"); err == nil {
-		t.Error("with-default: FALLBACK should fail when DEFAULT is expected")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &scenario{context: map[string]any{}}
+			s.newEvaluator = func(string) (Evaluator, error) { return tt.evaluator, nil }
+			if err := s.anEvaluator(); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.aFlag("Boolean", "flag", "true"); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.evaluate(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.valueShouldBe(tt.value); err != nil {
+				t.Error(err)
+			}
+			if err := s.reasonShouldBe(tt.evaluator.reason); err != nil {
+				t.Error(err)
+			}
+			if err := s.reasonShouldBe("OTHER"); err == nil {
+				t.Error("a different reason should fail")
+			}
+		})
 	}
 }
