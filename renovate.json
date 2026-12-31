@@ -8,6 +8,8 @@
     "flagd/**",
     "flagd-proxy/**",
     "core/**",
+    "api/**",
+    "api-testkit/**",
     "test/**",
     ".github/**"
   ]
