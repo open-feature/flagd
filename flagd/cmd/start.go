@@ -3,13 +3,17 @@ package cmd
 import (
 	"fmt"
 	"log"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/open-feature/flagd/core/pkg/fips"
 	"github.com/open-feature/flagd/core/pkg/logger"
 	"github.com/open-feature/flagd/core/pkg/sync"
 	syncbuilder "github.com/open-feature/flagd/core/pkg/sync/builder"
 	"github.com/open-feature/flagd/flagd/pkg/runtime"
+	"github.com/spf13/cast"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -23,6 +27,9 @@ const (
 	managementPortFlagName     = "management-port"
 	metricsExporter            = "metrics-exporter"
 	ofrepPortFlagName          = "ofrep-port"
+	ofrepSSEEnabledFlagName    = "ofrep-sse-enabled"
+	ofrepSSEInactivityFlagName = "ofrep-sse-inactivity-delay"
+	ofrepSSEPublicURLFlagName  = "ofrep-sse-public-url"
 	otelCollectorURI           = "otel-collector-uri"
 	otelCertPathFlagName       = "otel-cert-path"
 	otelKeyPathFlagName        = "otel-key-path"
@@ -34,9 +41,11 @@ const (
 	socketPathFlagName         = "socket-path"
 	sourcesFlagName            = "sources"
 	syncPortFlagName           = "sync-port"
+	syncHTTPFlagName           = "sync-http-enabled"
 	syncSocketPathFlagName     = "sync-socket-path"
 	uriFlagName                = "uri"
 	disableSyncMetadata        = "disable-sync-metadata"
+	strictNumericRangeFlagName = "strict-numeric-range" // TODO(#2101): remove
 	contextValueFlagName       = "context-value"
 	headerToContextKeyFlagName = "context-from-header"
 	streamDeadlineFlagName     = "stream-deadline"
@@ -55,9 +64,13 @@ func init() {
 
 	flags.Int32P(managementPortFlagName, "m", 8014, "Port for management operations")
 	flags.Int32P(portFlagName, "p", 8013, "Port to listen on")
-	flags.Int32P(syncPortFlagName, "g", 8015, "gRPC Sync port")
+	flags.Int32P(syncPortFlagName, "g", 8015, "Flag sync service port, serving gRPC, gRPC-Web and Connect")
 	flags.Int32P(ofrepPortFlagName, "r", 8016, "ofrep service port")
+	flags.Bool(syncHTTPFlagName, true, "Serve the flag configuration document over HTTP at /v1/flags on the sync port. Defaults to true.")
 
+	flags.Bool(ofrepSSEEnabledFlagName, true, "Enable the OFREP SSE change-notification endpoint (ADR-0008) at /ofrep/v1/sse/{channel} on the ofrep port, where the channel is a selector expression. Defaults to true.")
+	flags.Int(ofrepSSEInactivityFlagName, 120, "Inactivity delay (seconds) advertised to OFREP SSE clients in the eventStreams block. Clients close idle connections after this. Defaults to 120.")
+	flags.String(ofrepSSEPublicURLFlagName, "", "Origin (scheme://host) advertised as the OFREP SSE eventStreams endpoint.origin. Omitted when empty, so clients resolve the requestUri against the OFREP base URL. Set when flagd is behind a proxy.")
 	flags.StringP(socketPathFlagName, "d", "", "Flagd unix socket path. "+
 		"With grpc the evaluations service will become available on this address. "+
 		"With http(s) the grpc-gateway proxy will use this address internally.")
@@ -97,10 +110,11 @@ func init() {
 		"header values to context values, where key is Header name, value is context key")
 	flags.Duration(streamDeadlineFlagName, 0, "Set a server-side deadline for flagd sync and event streams (default 0, means no deadline).")
 	flags.Bool(disableSyncMetadata, false, "Disables the getMetadata endpoint of the sync service. Defaults to false, but will default to true in later versions.")
+	flags.Bool(strictNumericRangeFlagName, false, "Rejects numeric flag values outside [-(2^53-1), 2^53-1] with TYPE_MISMATCH. Defaults to false, but will default to true in later versions.")
 	flags.Int64P(maxRequestBodyFlagName, "B", 1_000_000, "Maximum allowed request body size in bytes. Requests exceeding this are rejected with HTTP 413 (OFREP) or 429 (connect). Set to 0 to disable. WARNING: disabling this limit may allow memory exhaustion from oversized requests.")
 	flags.Int64P(maxRequestHeaderFlagName, "R", 1_000_000, "Maximum allowed request header size in bytes. Requests exceeding this are rejected with HTTP 431. Set to 0 to use Go's built-in default (1 MiB). WARNING: setting a very large or zero value may allow memory exhaustion from oversized headers.")
-	flags.Duration(keepAliveMinTimeFlagName, 30*time.Second, "Minimum interval the flag sync gRPC server permits between client keepalive pings. Pings arriving more frequently than this are rejected with GOAWAY (ENHANCE_YOUR_CALM). Defaults to 30s.")
-	flags.Bool(keepAlivePermitWithoutStreamFlagName, true, "Permit clients of the flag sync gRPC server to send keepalive pings even when there is no active stream. Defaults to true.")
+	flags.Duration(keepAliveMinTimeFlagName, runtime.KeepAliveMinTimeDefault, "No-op, accepted for compatibility. The flag sync server is served by connect over net/http, which has no keepalive enforcement policy to configure and imposes no minimum ping interval.")
+	flags.Bool(keepAlivePermitWithoutStreamFlagName, runtime.KeepAlivePermitWithoutStreamDefault, "No-op, accepted for compatibility. The flag sync server is served by connect over net/http, which always permits keepalive pings without an active stream.")
 
 	bindFlags(flags)
 }
@@ -121,12 +135,17 @@ func bindFlags(flags *pflag.FlagSet) {
 	_ = viper.BindPFlag(sourcesFlagName, flags.Lookup(sourcesFlagName))
 	_ = viper.BindPFlag(uriFlagName, flags.Lookup(uriFlagName))
 	_ = viper.BindPFlag(syncPortFlagName, flags.Lookup(syncPortFlagName))
+	_ = viper.BindPFlag(syncHTTPFlagName, flags.Lookup(syncHTTPFlagName))
 	_ = viper.BindPFlag(syncSocketPathFlagName, flags.Lookup(syncSocketPathFlagName))
 	_ = viper.BindPFlag(ofrepPortFlagName, flags.Lookup(ofrepPortFlagName))
+	_ = viper.BindPFlag(ofrepSSEEnabledFlagName, flags.Lookup(ofrepSSEEnabledFlagName))
+	_ = viper.BindPFlag(ofrepSSEInactivityFlagName, flags.Lookup(ofrepSSEInactivityFlagName))
+	_ = viper.BindPFlag(ofrepSSEPublicURLFlagName, flags.Lookup(ofrepSSEPublicURLFlagName))
 	_ = viper.BindPFlag(contextValueFlagName, flags.Lookup(contextValueFlagName))
 	_ = viper.BindPFlag(headerToContextKeyFlagName, flags.Lookup(headerToContextKeyFlagName))
 	_ = viper.BindPFlag(streamDeadlineFlagName, flags.Lookup(streamDeadlineFlagName))
 	_ = viper.BindPFlag(disableSyncMetadata, flags.Lookup(disableSyncMetadata))
+	_ = viper.BindPFlag(strictNumericRangeFlagName, flags.Lookup(strictNumericRangeFlagName))
 	_ = viper.BindPFlag(maxRequestBodyFlagName, flags.Lookup(maxRequestBodyFlagName))
 	_ = viper.BindPFlag(maxRequestHeaderFlagName, flags.Lookup(maxRequestHeaderFlagName))
 	_ = viper.BindPFlag(keepAliveMinTimeFlagName, flags.Lookup(keepAliveMinTimeFlagName))
@@ -154,7 +173,16 @@ var startCmd = &cobra.Command{
 		logger := logger.NewLogger(l, Debug)
 		rtLogger := logger.WithFields(zap.String("component", "start"))
 
-		rtLogger.Info(fmt.Sprintf("flagd version: %s (%s), built at: %s", Version, Commit, Date))
+		rtLogger.Info("flagd version",
+			zap.String("version", Version),
+			zap.String("commit", Commit),
+			zap.String("date", Date),
+			zap.String("variant", fips.Variant),
+			zap.Stringer("FIPS 140-3 mode", fips.Current()),
+		)
+		if err := fips.Check(); err != nil {
+			rtLogger.Fatal("refusing to start", zap.Error(err))
+		}
 
 		syncProviders, err := syncbuilder.ParseSyncProviderURIs(viper.GetStringSlice(uriFlagName))
 		if err != nil {
@@ -195,26 +223,50 @@ var startCmd = &cobra.Command{
 			rtLogger.Info(fmt.Sprintf("request header limit set to %d bytes", maxRequestHeaderBytes))
 		}
 
+		managementPort, err := getPort(managementPortFlagName)
+		if err != nil {
+			log.Fatal(err)
+		}
+		ofrepPort, err := getPort(ofrepPortFlagName)
+		if err != nil {
+			log.Fatal(err)
+		}
+		servicePort, err := getPort(portFlagName)
+		if err != nil {
+			log.Fatal(err)
+		}
+		syncPort, err := getPort(syncPortFlagName)
+		if err != nil {
+			log.Fatal(err)
+		}
+
 		// Build Runtime -----------------------------------------------------------
 		rt, err := runtime.FromConfig(logger, Version, runtime.Config{
-			CORS:                         viper.GetStringSlice(corsFlagName),
-			MetricExporter:               viper.GetString(metricsExporter),
-			ManagementPort:               viper.GetUint16(managementPortFlagName),
-			OfrepServicePort:             viper.GetUint16(ofrepPortFlagName),
-			OtelCollectorURI:             viper.GetString(otelCollectorURI),
-			OtelCertPath:                 viper.GetString(otelCertPathFlagName),
-			OtelKeyPath:                  viper.GetString(otelKeyPathFlagName),
-			OtelReloadInterval:           viper.GetDuration(otelReloadIntervalFlagName),
-			OtelCAPath:                   viper.GetString(otelCAPathFlagName),
-			ServiceCertPath:              viper.GetString(serverCertPathFlagName),
-			ServiceKeyPath:               viper.GetString(serverKeyPathFlagName),
-			ServicePort:                  viper.GetUint16(portFlagName),
-			ServiceSocketPath:            viper.GetString(socketPathFlagName),
-			SyncServicePort:              viper.GetUint16(syncPortFlagName),
-			SyncServiceSocketPath:        viper.GetString(syncSocketPathFlagName),
-			StreamDeadline:               viper.GetDuration(streamDeadlineFlagName),
-			DisableSyncMetadata:          viper.GetBool(disableSyncMetadata),
-			KeepAliveMinTime:             viper.GetDuration(keepAliveMinTimeFlagName),
+			CORS:                   viper.GetStringSlice(corsFlagName),
+			MetricExporter:         viper.GetString(metricsExporter),
+			ManagementPort:         managementPort,
+			OfrepServicePort:       ofrepPort,
+			OfrepSSEEnabled:        viper.GetBool(ofrepSSEEnabledFlagName),
+			OfrepSSEInactivityDel:  viper.GetInt(ofrepSSEInactivityFlagName),
+			OfrepSSEPublicURL:      viper.GetString(ofrepSSEPublicURLFlagName),
+			OtelCollectorURI:       viper.GetString(otelCollectorURI),
+			OtelCertPath:           viper.GetString(otelCertPathFlagName),
+			OtelKeyPath:            viper.GetString(otelKeyPathFlagName),
+			OtelReloadInterval:     viper.GetDuration(otelReloadIntervalFlagName),
+			OtelCAPath:             viper.GetString(otelCAPathFlagName),
+			ServiceCertPath:        viper.GetString(serverCertPathFlagName),
+			ServiceKeyPath:         viper.GetString(serverKeyPathFlagName),
+			ServicePort:            servicePort,
+			ServiceSocketPath:      viper.GetString(socketPathFlagName),
+			SyncServicePort:        syncPort,
+			SyncServiceHTTPEnabled: viper.GetBool(syncHTTPFlagName),
+			SyncServiceSocketPath:  viper.GetString(syncSocketPathFlagName),
+			StreamDeadline:         viper.GetDuration(streamDeadlineFlagName),
+			DisableSyncMetadata:    viper.GetBool(disableSyncMetadata),
+			StrictNumericRange:     viper.GetBool(strictNumericRangeFlagName),
+			//nolint:staticcheck // SA1019 no-ops, read so FromConfig can warn when they are set
+			KeepAliveMinTime: viper.GetDuration(keepAliveMinTimeFlagName),
+			//nolint:staticcheck // SA1019 see above
 			KeepAlivePermitWithoutStream: viper.GetBool(keepAlivePermitWithoutStreamFlagName),
 			SyncProviders:                syncProviders,
 			ContextValues:                contextValuesToMap,
@@ -230,4 +282,41 @@ var startCmd = &cobra.Command{
 			rtLogger.Fatal(err.Error())
 		}
 	},
+}
+
+func getPort(flagName string) (uint16, error) {
+	val := viper.Get(flagName)
+	if val == nil {
+		return 0, nil
+	}
+	if str, ok := val.(string); ok {
+		if strings.HasPrefix(str, "tcp://") {
+			return 0, fmt.Errorf("invalid port value for '%s': %q (this can be caused by Kubernetes service links, set enableServiceLinks: false on the pod)", flagName, str)
+		}
+		p, err := strconv.ParseUint(str, 10, 16)
+		if err != nil {
+			return 0, fmt.Errorf("invalid port value for '%s': %w", flagName, err)
+		}
+		return uint16(p), nil
+	}
+	switch v := val.(type) {
+	case bool:
+		return 0, fmt.Errorf("invalid port value for '%s': must be an integer", flagName)
+	case float32:
+		if math.Trunc(float64(v)) != float64(v) {
+			return 0, fmt.Errorf("invalid port value for '%s': must be an integer", flagName)
+		}
+	case float64:
+		if math.Trunc(v) != v {
+			return 0, fmt.Errorf("invalid port value for '%s': must be an integer", flagName)
+		}
+	}
+	p, err := cast.ToUint16E(val)
+	if err != nil {
+		return 0, fmt.Errorf("invalid port value for '%s': %w", flagName, err)
+	}
+	if i, err := cast.ToInt64E(val); err == nil && (i < 0 || i > math.MaxUint16) {
+		return 0, fmt.Errorf("invalid port value for '%s': value out of range", flagName)
+	}
+	return p, nil
 }

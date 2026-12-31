@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gorilla/mux"
 	"github.com/open-feature/flagd/core/pkg/evaluator"
@@ -16,10 +17,13 @@ import (
 	"github.com/open-feature/flagd/core/pkg/telemetry"
 	"github.com/open-feature/flagd/flagd/pkg/service"
 	evalservice "github.com/open-feature/flagd/flagd/pkg/service/flag-evaluation"
+	"github.com/open-feature/flagd/flagd/pkg/service/flag-evaluation/ofrep/sse"
+	"github.com/open-feature/flagd/flagd/pkg/service/middleware"
 	metricsmw "github.com/open-feature/flagd/flagd/pkg/service/middleware/metrics"
 	"github.com/rs/xid"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -29,6 +33,13 @@ const (
 	bulkEvaluation   = "/ofrep/v1/evaluate/{path:flags\\/|flags}"
 )
 
+// configVersioner resolves when the flag configuration behind an SSE channel last changed, for the
+// ADR-0008 flagConfigLastModified metadata. Implemented by the SSE change tracker; nil when SSE is
+// disabled, and ok is false until a stream for the channel is live.
+type configVersioner interface {
+	Version(channel string) (etag string, lastModified int64, ok bool)
+}
+
 type handler struct {
 	Logger                     *logger.Logger
 	evaluator                  evaluator.IEvaluator
@@ -36,6 +47,20 @@ type handler struct {
 	headerToContextKeyMappings map[string]string
 	metricsRecorder            telemetry.IMetricsRecorder
 	tracer                     trace.Tracer
+
+	versioner             configVersioner
+	sseEnabled            bool
+	sseInactivityDelaySec int
+	ssePublicURL          string
+}
+
+// SSEConfig carries the SSE advertisement settings the bulk handler needs to expose the
+// `eventStreams` block and conditional-evaluation ETags.
+type SSEConfig struct {
+	Enabled            bool
+	Versioner          configVersioner
+	InactivityDelaySec int
+	PublicURL          string
 }
 
 func NewOfrepHandler(
@@ -45,6 +70,8 @@ func NewOfrepHandler(
 	headerToContextKeyMappings map[string]string,
 	metricsRecorder telemetry.IMetricsRecorder,
 	serviceName string,
+	sseCfg SSEConfig,
+	compression middleware.IMiddleware,
 ) http.Handler {
 	h := handler{
 		Logger:                     logger,
@@ -53,28 +80,44 @@ func NewOfrepHandler(
 		headerToContextKeyMappings: headerToContextKeyMappings,
 		metricsRecorder:            metricsRecorder,
 		tracer:                     otel.Tracer("flagd.ofrep.v1"),
+		versioner:                  sseCfg.Versioner,
+		sseEnabled:                 sseCfg.Enabled,
+		sseInactivityDelaySec:      sseCfg.InactivityDelaySec,
+		ssePublicURL:               sseCfg.PublicURL,
+	}
+
+	// compress sits inside the metrics middleware so the recorded response size is the number of
+	// bytes actually put on the wire, and outside conditionalETag so the tag stays a digest of the
+	// uncompressed body.
+	compress := compression.Handler
+
+	withMetrics := func(handlerID string, next http.Handler) http.Handler {
+		return metricsmw.NewHTTPMetric(metricsmw.Config{
+			Service:        serviceName,
+			MetricRecorder: metricsRecorder,
+			Logger:         logger,
+			HandlerID:      handlerID,
+		}).Handler(next)
 	}
 
 	router := mux.NewRouter()
 	router.Handle(singleEvaluation,
-		metricsmw.NewHTTPMetric(metricsmw.Config{
-			Service:        serviceName,
-			MetricRecorder: metricsRecorder,
-			Logger:         logger,
-			HandlerID:      singleEvaluation,
-		}).Handler(http.HandlerFunc(h.HandleFlagEvaluation)),
+		withMetrics(singleEvaluation, compress(http.HandlerFunc(h.HandleFlagEvaluation))),
 	).Methods("POST")
 
+	// conditionalETag sits inside the metrics middleware so a 304 is recorded as a 304.
 	router.Handle(bulkEvaluation,
-		metricsmw.NewHTTPMetric(metricsmw.Config{
-			Service:        serviceName,
-			MetricRecorder: metricsRecorder,
-			Logger:         logger,
-			HandlerID:      bulkEvaluation,
-		}).Handler(http.HandlerFunc(h.HandleBulkEvaluation)),
+		withMetrics(bulkEvaluation, compress(conditionalETag(h.configEtagDiffers, http.HandlerFunc(h.HandleBulkEvaluation)))),
 	).Methods("POST")
 
-	return otelhttp.NewHandler(router, "flagd.ofrep")
+	// record unmatched requests under a bounded route
+	router.NotFoundHandler = withMetrics("/", http.NotFoundHandler())
+	router.MethodNotAllowedHandler = withMetrics("/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}))
+
+	// tracing only; metrics are recorded by metricsmw above
+	return otelhttp.NewHandler(router, "flagd.ofrep", otelhttp.WithMeterProvider(noop.NewMeterProvider()))
 }
 
 func (h *handler) HandleFlagEvaluation(w http.ResponseWriter, r *http.Request) {
@@ -111,8 +154,12 @@ func (h *handler) HandleFlagEvaluation(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithValue(r.Context(), store.SelectorContextKey{}, selector)
 
 	evaluation := h.evaluator.ResolveAsAnyValue(ctx, requestID, flagKey, evaluationContext)
+	trace.SpanFromContext(ctx).SetAttributes(telemetry.SemConvFeatureFlagAttributes(flagKey, evaluation.Variant)...)
 	if h.metricsRecorder != nil {
-		h.metricsRecorder.RecordEvaluation(ctx, evaluation.Error, evaluation.Reason, evaluation.Variant, evaluation.FlagKey)
+		h.metricsRecorder.RecordEvaluation(
+			ctx, evaluation.Error, evaluation.Reason, evaluation.Variant, evaluation.FlagKey,
+			evaluation.Metadata,
+		)
 	}
 	if evaluation.Error != nil {
 		status, evaluationError := ofrep.EvaluationErrorResponseFrom(evaluation)
@@ -146,7 +193,10 @@ func (h *handler) HandleBulkEvaluation(w http.ResponseWriter, r *http.Request) {
 	evaluations, metadata, err := h.evaluator.ResolveAllValues(ctx, requestID, evaluationContext)
 	if h.metricsRecorder != nil {
 		for _, evaluation := range evaluations {
-			h.metricsRecorder.RecordEvaluation(ctx, evaluation.Error, evaluation.Reason, evaluation.Variant, evaluation.FlagKey)
+			h.metricsRecorder.RecordEvaluation(
+				ctx, evaluation.Error, evaluation.Reason, evaluation.Variant, evaluation.FlagKey,
+				evaluation.Metadata,
+			)
 		}
 	}
 	if err != nil {
@@ -155,9 +205,83 @@ func (h *handler) HandleBulkEvaluation(w http.ResponseWriter, r *http.Request) {
 		res := ofrep.BulkEvaluationContextErrorFrom(model.GeneralErrorCode,
 			fmt.Sprintf("Bulk evaluation failed. Tracking ID: %s", requestID))
 		h.writeJSONToResponse(http.StatusInternalServerError, res, w)
-	} else {
-		h.writeJSONToResponse(http.StatusOK, ofrep.BulkEvaluationResponseFrom(evaluations, metadata), w)
+		return
 	}
+
+	h.writeJSONToResponse(http.StatusOK,
+		h.bulkResponse(selectorExpression, evaluations, metadata, h.configLastModified(selectorExpression)), w)
+}
+
+// configLastModified reports when the flag configuration behind the selector last changed, or 0
+// when nothing is tracking it. The tracker's config ETag is deliberately unused: it describes the
+// configuration, not the response, so it cannot validate this endpoint's cache.
+func (h *handler) configLastModified(channel string) int64 {
+	if h.versioner == nil {
+		return 0
+	}
+	_, lastModified, ok := h.versioner.Version(channel)
+	if !ok {
+		return 0
+	}
+	return lastModified
+}
+
+// bulkResponse assembles the OFREP bulk response, adding the ADR-0008 eventStreams block and
+// lastModified metadata when SSE is enabled.
+func (h *handler) bulkResponse(selectorExpression string, evaluations []evaluator.AnyValue, metadata model.Metadata, lastModified int64) ofrep.BulkEvaluationResponse {
+	response := ofrep.BulkEvaluationResponseFrom(evaluations, metadata)
+	if !h.sseEnabled {
+		return response
+	}
+	response.EventStreams = h.eventStreams(selectorExpression)
+	if lastModified > 0 {
+		if response.Metadata == nil {
+			response.Metadata = model.Metadata{}
+		}
+		response.Metadata["flagConfigLastModified"] = lastModified
+	}
+	return response
+}
+
+// eventStreams builds the ADR-0008 eventStreams advertisement pointing OFREP clients back at
+// this flagd's SSE endpoint. The advertised channel is the request's own selector expression,
+// carried as the final path segment, so the stream covers exactly the flags the client just
+// evaluated.
+//
+// It uses the structured `endpoint` form and omits origin unless a public URL is configured, so
+// the client resolves the requestUri against the OFREP base URL it is already talking to.
+func (h *handler) eventStreams(selectorExpression string) []ofrep.EventStream {
+	requestURI := sse.ChannelPath(ssePath, selectorExpression)
+
+	return []ofrep.EventStream{{
+		Type:               "sse",
+		InactivityDelaySec: h.sseInactivityDelaySec,
+		Endpoint: &ofrep.EventStreamEndpoint{
+			Origin:     strings.TrimSuffix(h.ssePublicURL, "/"),
+			RequestUri: requestURI,
+		},
+	}}
+}
+
+// flagConfigEtagParam is the ADR-0008 query parameter carrying the config version that an SSE
+// refetch event advertised.
+const flagConfigEtagParam = "flagConfigEtag"
+
+// configEtagDiffers reports whether the client's flagConfigEtag names a config version other than
+// the one its selector resolves to now. A param that cannot be compared does not differ.
+func (h *handler) configEtagDiffers(r *http.Request) bool {
+	trigger := r.URL.Query().Get(flagConfigEtagParam)
+	if trigger == "" || h.versioner == nil {
+		return false
+	}
+
+	current, _, ok := h.versioner.Version(r.Header.Get(service.FLAGD_SELECTOR_HEADER))
+	if !ok {
+		return false
+	}
+
+	// quoted so the shared scan accepts the param bare, quoted, or weak
+	return !ifNoneMatch([]string{trigger}, `"`+current+`"`)
 }
 
 func (h *handler) writeJSONToResponse(status int, payload interface{}, w http.ResponseWriter) {

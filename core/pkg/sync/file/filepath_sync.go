@@ -13,6 +13,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"github.com/open-feature/flagd/core/pkg/logger"
 	"github.com/open-feature/flagd/core/pkg/sync"
+	"github.com/open-feature/flagd/core/pkg/sync/syncmetrics"
 	"github.com/open-feature/flagd/core/pkg/utils"
 )
 
@@ -41,18 +42,23 @@ type Sync struct {
 	URI    string
 	Logger *logger.Logger
 	// watchType indicates how to watch the file FSNOTIFY|FILEINFO
-	watchType string
-	watcher   Watcher
-	ready     bool
-	Mux       *msync.RWMutex
+	watchType      string
+	pollIntervalMs int
+	watcher        Watcher
+	ready          bool
+	Mux            *msync.RWMutex
+
+	// SyncMetricsRecorder is the source-agnostic client-side sync-metrics recorder. Nil is safe.
+	SyncMetricsRecorder *syncmetrics.Recorder
 }
 
-func NewFileSync(uri string, watchType string, logger *logger.Logger) *Sync {
+func NewFileSync(uri string, watchType string, pollIntervalMs int, logger *logger.Logger) *Sync {
 	return &Sync{
-		URI:       uri,
-		watchType: watchType,
-		Logger:    logger,
-		Mux:       &msync.RWMutex{},
+		URI:            uri,
+		watchType:      watchType,
+		pollIntervalMs: pollIntervalMs,
+		Logger:         logger,
+		Mux:            &msync.RWMutex{},
 	}
 }
 
@@ -75,7 +81,7 @@ func (fs *Sync) Init(ctx context.Context) error {
 		}
 		fs.watcher = w
 	case FILEINFO:
-		w := NewFileInfoWatcher(ctx, fs.Logger)
+		w := NewFileInfoWatcher(ctx, fs.pollIntervalMs, fs.Logger)
 		fs.watcher = w
 	default:
 		return fmt.Errorf("unknown watcher type: '%s'", fs.watchType)
@@ -181,17 +187,22 @@ func (fs *Sync) sendDataSync(ctx context.Context, dataSync chan<- sync.DataSync)
 	fs.Logger.Debug(fmt.Sprintf("Data sync received for %s", fs.URI))
 
 	msg := defaultState
+	fetched := false
 	m, err := fs.fetch(ctx)
-	if err != nil {
+	switch {
+	case err != nil:
 		fs.Logger.Error(fmt.Sprintf("Error fetching %s: %s", fs.URI, err.Error()))
-	}
-	if m == "" {
+	case m == "":
 		fs.Logger.Warn(fmt.Sprintf("file %s is empty", fs.URI))
-	} else {
+	default:
 		msg = m
+		fetched = true
 	}
-
 	dataSync <- sync.DataSync{FlagData: msg, Source: fs.URI}
+	// only count a real payload, not the empty/error fallback to defaultState
+	if fetched {
+		fs.SyncMetricsRecorder.RecordFlagConfigReceived(ctx, syncmetrics.SourceFile, fs.URI, "")
+	}
 }
 
 func (fs *Sync) fetch(_ context.Context) (string, error) {

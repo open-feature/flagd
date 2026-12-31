@@ -1,11 +1,11 @@
 package evaluator
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -29,9 +29,10 @@ const (
 	flagdPropertiesKey  = "$flagd"
 	// targetingKeyKey is used to extract the targetingKey to bucket on in fractional
 	// evaluation if the user did not supply the optional bucketing property.
-	targetingKeyKey = "targetingKey"
-	Disabled        = "DISABLED"
-	ProtoVersionKey = "__flagd.protoVersion__" // used to mark if the request is coming from an older proto source, which has different fallback behavior
+	targetingKeyKey         = "targetingKey"
+	Disabled                = "DISABLED"
+	ProtoVersionKey         = "__flagd.protoVersion__" // used to mark if the request is coming from an older proto source, which has different fallback behavior
+	jsonEvaluatorTracerName = "jsonEvaluator"
 )
 
 func addSchemaResource(compiler *jsonschema.Compiler, url string, schemaData string) error {
@@ -66,6 +67,25 @@ func WithEvaluator(name string, evalFunc func(interface{}, interface{}) interfac
 	}
 }
 
+// WithStrictNumericRange rejects numeric variants outside [-(2^53-1), 2^53-1] with TYPE_MISMATCH.
+// Temporary: this will become the default behavior, after which the option will be removed.
+// TODO(#2101): remove
+func WithStrictNumericRange() JSONEvaluatorOption {
+	return func(je *JSON) {
+		je.strictNumericRange = true
+	}
+}
+
+// WithTracerProvider configures the evaluator (and its resolver) to create spans using the given TracerProvider
+// instead of the global one.
+func WithTracerProvider(tp trace.TracerProvider) JSONEvaluatorOption {
+	return func(je *JSON) {
+		tracer := tp.Tracer(jsonEvaluatorTracerName)
+		je.jsonEvalTracer = tracer
+		je.tracer = tracer
+	}
+}
+
 // JSON evaluator
 type JSON struct {
 	store          store.IStore
@@ -80,7 +100,7 @@ func NewJSON(logger *logger.Logger, s store.IStore, opts ...JSONEvaluatorOption)
 		zap.String("component", "evaluator"),
 		zap.String("evaluator", "json"),
 	)
-	tracer := otel.Tracer("jsonEvaluator")
+	tracer := otel.Tracer(jsonEvaluatorTracerName)
 
 	// Create a new JSON Schema compiler
 	compiler := jsonschema.NewCompiler()
@@ -137,9 +157,10 @@ func (je *JSON) SetState(payload sync.DataSync) error {
 
 // Resolver implementation for flagd flags. This resolver should be kept reusable, hence must interact with interfaces.
 type Resolver struct {
-	store  store.IStore
-	Logger *logger.Logger
-	tracer trace.Tracer
+	store              store.IStore
+	Logger             *logger.Logger
+	tracer             trace.Tracer
+	strictNumericRange bool // TODO(#2101): remove
 }
 
 func NewResolver(store store.IStore, logger *logger.Logger, jsonEvalTracer trace.Tracer) Resolver {
@@ -148,6 +169,7 @@ func NewResolver(store store.IStore, logger *logger.Logger, jsonEvalTracer trace
 	jsonlogic.AddOperator(StartsWithEvaluationName, NewStringComparisonEvaluator(logger).StartsWithEvaluation)
 	jsonlogic.AddOperator(EndsWithEvaluationName, NewStringComparisonEvaluator(logger).EndsWithEvaluation)
 	jsonlogic.AddOperator(SemVerEvaluationName, NewSemVerComparison(logger).SemVerEvaluation)
+	jsonlogic.AddOperator(ResolveEvaluationName, NewResolveEvaluator(logger).Evaluate)
 
 	return Resolver{store: store, Logger: logger, tracer: jsonEvalTracer}
 }
@@ -245,6 +267,18 @@ func (je *Resolver) ResolveFloatValue(
 
 	je.Logger.DebugWithID(reqID, fmt.Sprintf("evaluating float flag: %s", flagKey))
 	value, variant, reason, metadata, err = resolve[float64](ctx, reqID, flagKey, context, je.evaluateVariant)
+	if err != nil {
+		return
+	}
+
+	// TODO(#2101): remove this block
+	if !je.strictNumericRange {
+		return
+	}
+
+	if !isSafeRange(value) {
+		return 0, variant, model.ErrorReason, metadata, errors.New(model.TypeMismatchErrorCode)
+	}
 	return
 }
 
@@ -261,8 +295,44 @@ func (je *Resolver) ResolveIntValue(ctx context.Context, reqID string, flagKey s
 	je.Logger.DebugWithID(reqID, fmt.Sprintf("evaluating int flag: %s", flagKey))
 	var val float64
 	val, variant, reason, metadata, err = resolve[float64](ctx, reqID, flagKey, context, je.evaluateVariant)
+	if err != nil {
+		return
+	}
+
+	// TODO(#2101): remove this block
+	if !je.strictNumericRange {
+		if !isInt64(val) {
+			return 0, variant, model.ErrorReason, metadata, errors.New(model.TypeMismatchErrorCode)
+		}
+		value = int64(val)
+		return
+	}
+
+	if !isInteger(val) || !isSafeRange(val) {
+		return 0, variant, model.ErrorReason, metadata, errors.New(model.TypeMismatchErrorCode)
+	}
 	value = int64(val)
 	return
+}
+
+// maxSafeInteger is 2^53-1, the largest integer exactly representable as a float64
+const maxSafeInteger = 1<<53 - 1
+
+// reports whether f has no fractional part
+func isInteger(f float64) bool {
+	return f == math.Trunc(f)
+}
+
+// TODO(#2101): remove
+// reports whether f has no fractional part and fits in an int64
+func isInt64(f float64) bool {
+	// 2^63 is exact as a float64; MaxInt64 is not
+	return isInteger(f) && f >= math.MinInt64 && f < 1<<63
+}
+
+// reports whether f is within [-(2^53-1), 2^53-1]
+func isSafeRange(f float64) bool {
+	return math.Abs(f) <= maxSafeInteger
 }
 
 func (je *Resolver) ResolveObjectValue(
@@ -303,14 +373,10 @@ func resolve[T constraints](ctx context.Context, reqID string, key string, conte
 		return value, variant, reason, metadata, err
 	}
 
-	if reason == model.FallbackReason {
+	// no variant means no value (code default); reasons only affect telemetry and side effects such as caching
+	if variant == "" {
 		var zero T
-		return zero, variant, model.FallbackReason, metadata, nil
-	}
-
-	if reason == model.DisabledReason {
-		var zero T
-		return zero, "", model.DisabledReason, metadata, nil
+		return zero, "", reason, metadata, nil
 	}
 
 	var ok bool
@@ -326,7 +392,6 @@ func resolve[T constraints](ctx context.Context, reqID string, key string, conte
 func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey string, evalCtx map[string]any) (
 	variant string, variants map[string]interface{}, reason string, metadata map[string]interface{}, err error,
 ) {
-
 	var selector store.Selector
 	s := ctx.Value(store.SelectorContextKey{})
 	if s != nil {
@@ -373,32 +438,39 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ErrorReason)
 		}
 
-		var result bytes.Buffer
 		// evaluate JsonLogic rules to determine the variant
-		err = jsonlogic.Apply(bytes.NewReader(targetingBytes), bytes.NewReader(b), &result)
+		output, err := applyTargeting(targetingBytes, b)
 		if err != nil {
 			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
 			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
 		}
 
-		// check if string is "null" before we strip quotes, so we can differentiate between JSON null and "null"
-		trimmed := strings.TrimSpace(result.String())
-
-		if trimmed == "null" {
-			if flag.DefaultVariant == "" {
-				if ctx.Value(ProtoVersionKey) != nil {
-					// old proto version behavior
-					return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.FlagNotFoundErrorCode)
-				}
-
-				return "", flag.Variants, model.FallbackReason, metadata, nil
-			}
-
-			return flag.DefaultVariant, flag.Variants, model.DefaultReason, metadata, nil
+		// the rule ended in resolve
+		if resolved, ok := output.(*resolveResult); ok {
+			variant, reason, metadata, err := je.applyResolveResult(ctx, reqID, flagKey, flag, metadata, resolved)
+			return variant, flag.Variants, reason, metadata, err
 		}
 
-		// strip whitespace and quotes from the variant
-		variant = strings.ReplaceAll(trimmed, "\"", "")
+		if name, ok := output.(string); ok {
+			// a string result is the variant name
+			variant = name
+		} else {
+			result, err := json.Marshal(output)
+			if err != nil {
+				je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
+				return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
+			}
+
+			trimmed := strings.TrimSpace(string(result))
+
+			if trimmed == "null" {
+				variant, reason, err := nullResult(ctx, flag)
+				return variant, flag.Variants, reason, metadata, err
+			}
+
+			// strip whitespace and quotes from other results, such as booleans
+			variant = strings.ReplaceAll(trimmed, "\"", "")
+		}
 
 		// if this is a valid variant, return it
 		if _, ok := flag.Variants[variant]; ok {
@@ -414,10 +486,34 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 			// old proto version behavior
 			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.FlagNotFoundErrorCode)
 		}
-		return "", flag.Variants, model.FallbackReason, metadata, nil
+		return "", flag.Variants, model.DefaultReason, metadata, nil
 	}
 
 	return flag.DefaultVariant, flag.Variants, model.StaticReason, metadata, nil
+}
+
+// nullResult is the outcome of a null targeting result: defaultVariant, or no variant if there is none
+func nullResult(ctx context.Context, flag model.Flag) (variant, reason string, err error) {
+	if flag.DefaultVariant == "" {
+		if ctx.Value(ProtoVersionKey) != nil {
+			// old proto version behavior
+			return "", model.ErrorReason, errors.New(model.FlagNotFoundErrorCode)
+		}
+		return "", model.DefaultReason, nil
+	}
+	return flag.DefaultVariant, model.DefaultReason, nil
+}
+
+// applyTargeting is jsonlogic.Apply without the final encode, so operators can return Go values
+func applyTargeting(rule, data []byte) (any, error) {
+	var parsedRule, parsedData any
+	if err := json.Unmarshal(rule, &parsedRule); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &parsedData); err != nil {
+		return nil, err
+	}
+	return jsonlogic.ApplyInterface(parsedRule, parsedData)
 }
 
 func setFlagdProperties(
@@ -429,10 +525,10 @@ func setFlagdProperties(
 		context = map[string]any{}
 	}
 
-	newContext := maps.Clone(context)
+	newContext := maps.Clone(context) //nolint:govet // linter can't inline generics
 
 	if _, ok := newContext[flagdPropertiesKey]; ok {
-		log.Warn("overwriting $flagd properties in the context")
+		log.Debug("overwriting $flagd properties in the context")
 	}
 
 	newContext[flagdPropertiesKey] = properties
@@ -514,7 +610,22 @@ func (je *JSON) configToFlagDefinition(config string, definition *Definition) er
 		}
 		definition.Flags = flags
 	}
+	je.warnUnsafeNumericVariants(definition)
 	return validateDefaultVariants(definition)
+}
+
+// warnUnsafeNumericVariants warns about numeric variants outside the safe range
+func (je *JSON) warnUnsafeNumericVariants(definition *Definition) {
+	for _, flag := range definition.Flags {
+		for name, v := range flag.Variants {
+			if f, ok := v.(float64); ok && !isSafeRange(f) {
+				// TODO(#2101): update message
+				je.Logger.Warn(fmt.Sprintf(
+					"variant '%s' of flag '%s' is outside [-(2^53-1), 2^53-1]; it may be inaccurate "+
+						"and is rejected in strict numeric range mode (the default in future versions)", name, flag.Key))
+			}
+		}
+	}
 }
 
 // validateDefaultVariants returns an error if any of the default variants aren't valid

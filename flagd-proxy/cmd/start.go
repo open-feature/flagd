@@ -11,12 +11,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/open-feature/flagd/core/pkg/fips"
 	"github.com/open-feature/flagd/core/pkg/logger"
 	iService "github.com/open-feature/flagd/core/pkg/service"
 	"github.com/open-feature/flagd/flagd-proxy/pkg/service"
 	"github.com/open-feature/flagd/flagd-proxy/pkg/service/subscriptions"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
 
@@ -67,6 +69,11 @@ var startCmd = &cobra.Command{
 		}
 		logger := logger.NewLogger(l, Debug)
 
+		logger.Info("build info", zap.String("variant", fips.Variant), zap.Stringer("FIPS 140-3 mode", fips.Current()))
+		if err := fips.Check(); err != nil {
+			logger.Fatal("refusing to start", zap.Error(err))
+		}
+
 		ctx, _ := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
 		syncStore := subscriptions.NewManager(ctx, logger)
@@ -77,8 +84,8 @@ var startCmd = &cobra.Command{
 			Port:           viper.GetUint16(portFlagName),
 			ManagementPort: viper.GetUint16(managementPortFlagName),
 
-			KeepAliveMinTime:             viper.GetDuration(keepAliveMinTimeFlagName),
-			KeepAlivePermitWithoutStream: viper.GetBool(keepAlivePermitWithoutStreamFlagName),
+			KeepAliveMinTime:             viper.GetDuration(keepAliveMinTimeFlagName),         //nolint:staticcheck // still honoured by the proxy's grpc server
+			KeepAlivePermitWithoutStream: viper.GetBool(keepAlivePermitWithoutStreamFlagName), //nolint:staticcheck // still honoured by the proxy's grpc server
 		}
 
 		errChan := make(chan error, 1)

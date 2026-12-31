@@ -11,6 +11,7 @@ import (
 	"github.com/open-feature/flagd/core/pkg/store"
 	"github.com/open-feature/flagd/core/pkg/sync"
 	syncbuilder "github.com/open-feature/flagd/core/pkg/sync/builder"
+	"github.com/open-feature/flagd/core/pkg/sync/syncmetrics"
 	"github.com/open-feature/flagd/core/pkg/telemetry"
 	flageval "github.com/open-feature/flagd/flagd/pkg/service/flag-evaluation"
 	"github.com/open-feature/flagd/flagd/pkg/service/flag-evaluation/ofrep"
@@ -24,24 +25,31 @@ const svcName = "flagd"
 
 // Config is the configuration structure derived from startup arguments.
 type Config struct {
-	MetricExporter        string
-	ManagementPort        uint16
-	OfrepServicePort      uint16
-	OtelCollectorURI      string
-	OtelCertPath          string
-	OtelKeyPath           string
-	OtelCAPath            string
-	OtelReloadInterval    time.Duration
-	ServiceCertPath       string
-	ServiceKeyPath        string
-	ServicePort           uint16
-	ServiceSocketPath     string
-	SyncServicePort       uint16
-	SyncServiceSocketPath string
-	StreamDeadline        time.Duration
-	DisableSyncMetadata   bool
+	MetricExporter         string
+	ManagementPort         uint16
+	OfrepServicePort       uint16
+	OfrepSSEEnabled        bool
+	OfrepSSEInactivityDel  int
+	OfrepSSEPublicURL      string
+	OtelCollectorURI       string
+	OtelCertPath           string
+	OtelKeyPath            string
+	OtelCAPath             string
+	OtelReloadInterval     time.Duration
+	ServiceCertPath        string
+	ServiceKeyPath         string
+	ServicePort            uint16
+	ServiceSocketPath      string
+	SyncServicePort        uint16
+	SyncServiceHTTPEnabled bool
+	SyncServiceSocketPath  string
+	StreamDeadline         time.Duration
+	DisableSyncMetadata    bool
+	StrictNumericRange     bool // TODO(#2101): remove
 
-	KeepAliveMinTime             time.Duration
+	// Deprecated: no-op, retained so existing configurations keep working. See warnOnNoOpConfig.
+	KeepAliveMinTime time.Duration
+	// Deprecated: no-op, see KeepAliveMinTime.
 	KeepAlivePermitWithoutStream bool
 
 	SyncProviders []sync.SourceConfig
@@ -53,9 +61,28 @@ type Config struct {
 	MaxRequestHeaderBytes      int64
 }
 
+// Defaults of the removed keepalive enforcement policy, kept so an unchanged config stays silent.
+const (
+	KeepAliveMinTimeDefault             = 30 * time.Second
+	KeepAlivePermitWithoutStreamDefault = true
+)
+
+// warnOnNoOpConfig reports settings that are still accepted but no longer do anything.
+func warnOnNoOpConfig(logger *logger.Logger, config Config) {
+	//nolint:staticcheck // SA1019 reading the no-op fields is the point
+	if config.KeepAliveMinTime != KeepAliveMinTimeDefault ||
+		config.KeepAlivePermitWithoutStream != KeepAlivePermitWithoutStreamDefault {
+		logger.Warn("keep-alive-min-time and keep-alive-permit-without-stream are no-ops and will be " +
+			"removed in a later version. The flag sync server is served by connect over net/http, which " +
+			"imposes no minimum keepalive ping interval and always permits pings without an active stream.")
+	}
+}
+
 // FromConfig builds a runtime from startup configurations
 // nolint: funlen
 func FromConfig(logger *logger.Logger, version string, config Config) (*Runtime, error) {
+	warnOnNoOpConfig(logger, config)
+
 	telCfg := telemetry.Config{
 		MetricsExporter: config.MetricExporter,
 		CollectorConfig: telemetry.CollectorConfig{
@@ -92,6 +119,10 @@ func FromConfig(logger *logger.Logger, version string, config Config) (*Runtime,
 	for _, provider := range config.SyncProviders {
 		sources = append(sources, provider.URI)
 	}
+	sourceReadiness := make(map[string]bool, len(sources))
+	for _, source := range sources {
+		sourceReadiness[source] = false
+	}
 
 	// build flag store, collect flag sources & fill sources details
 	store, err := store.NewStore(logger, sources)
@@ -100,7 +131,12 @@ func FromConfig(logger *logger.Logger, version string, config Config) (*Runtime,
 	}
 
 	// derive evaluator
-	jsonEvaluator := evaluator.NewJSON(logger, store)
+	var evalOpts []evaluator.JSONEvaluatorOption
+	// TODO(#2101): remove
+	if config.StrictNumericRange {
+		evalOpts = append(evalOpts, evaluator.WithStrictNumericRange())
+	}
+	jsonEvaluator := evaluator.NewJSON(logger, store, evalOpts...)
 
 	// derive services
 
@@ -112,19 +148,28 @@ func FromConfig(logger *logger.Logger, version string, config Config) (*Runtime,
 		recorder)
 
 	// ofrep service
-	ofrepService, err := ofrep.NewOfrepService(jsonEvaluator, config.CORS, ofrep.SvcConfiguration{
+	ofrepService, err := ofrep.NewOfrepService(jsonEvaluator, store, config.CORS, ofrep.SvcConfiguration{
 		Logger:                logger.WithFields(zap.String("component", "OFREPService")),
 		Port:                  config.OfrepServicePort,
 		ServiceName:           svcName,
 		MetricsRecorder:       recorder,
 		MaxRequestBodyBytes:   config.MaxRequestBodyBytes,
 		MaxRequestHeaderBytes: config.MaxRequestHeaderBytes,
+		SSEEnabled:            config.OfrepSSEEnabled,
+		SSEInactivityDelaySec: config.OfrepSSEInactivityDel,
+		SSEPublicURL:          config.OfrepSSEPublicURL,
 	},
 		config.ContextValues,
 		config.HeaderToContextKeyMappings,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("error creating OFREP service: %w", err)
+	}
+
+	options, err := telemetry.BuildConnectOptions(telCfg)
+	if err != nil {
+		// log the error but continue
+		logger.Error("failed to build connect options", zap.Error(err))
 	}
 
 	// flag sync service
@@ -137,28 +182,29 @@ func FromConfig(logger *logger.Logger, version string, config Config) (*Runtime,
 		KeyPath:             config.ServiceKeyPath,
 		CertPath:            config.ServiceCertPath,
 		SocketPath:          config.SyncServiceSocketPath,
+		HTTPEnabled:         config.SyncServiceHTTPEnabled,
+		ServiceName:         svcName,
+		CORS:                config.CORS,
+		Options:             options,
 		StreamDeadline:      config.StreamDeadline,
 		DisableSyncMetadata: config.DisableSyncMetadata,
 		MetricsRecorder:     recorder,
 
-		KeepAliveMinTime:             config.KeepAliveMinTime,
-		KeepAlivePermitWithoutStream: config.KeepAlivePermitWithoutStream,
+		MaxRequestHeaderBytes: config.MaxRequestHeaderBytes,
+		MaxRequestBodyBytes:   config.MaxRequestBodyBytes,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("error creating sync service: %w", err)
 	}
 
-	// build sync providers
+	// build sync providers with a shared source-agnostic sync-metrics recorder so every
+	// provider (grpc, http, file, kubernetes, blob) emits the universal client-side sync
+	// metrics into the same reader as the rest of flagd's telemetry.
 	syncLogger := logger.WithFields(zap.String("component", "sync"))
-	iSyncs, err := syncProvidersFromConfig(syncLogger, config.SyncProviders)
+	syncMetricsRecorder := syncmetrics.NewRecorder(nil)
+	iSyncs, err := syncProvidersFromConfig(syncLogger, config.SyncProviders, syncMetricsRecorder)
 	if err != nil {
 		return nil, err
-	}
-
-	options, err := telemetry.BuildConnectOptions(telCfg)
-	if err != nil {
-		// log the error but continue
-		logger.Error(fmt.Sprintf("failed to build connect options, %v", err))
 	}
 
 	return &Runtime{
@@ -182,13 +228,21 @@ func FromConfig(logger *logger.Logger, version string, config Config) (*Runtime,
 			MaxRequestBodyBytes:        config.MaxRequestBodyBytes,
 			MaxRequestHeaderBytes:      config.MaxRequestHeaderBytes,
 		},
-		Syncs: iSyncs,
+		Syncs:           iSyncs,
+		sourceReadiness: sourceReadiness,
 	}, nil
 }
 
-// syncProvidersFromConfig is a helper to build ISync implementations from SourceConfig
-func syncProvidersFromConfig(logger *logger.Logger, sources []sync.SourceConfig) ([]sync.ISync, error) {
+// syncProvidersFromConfig is a helper to build ISync implementations from SourceConfig.
+// The syncMetricsRecorder is forwarded to every sync provider so they can record the
+// universal client-side sync metrics. A nil recorder is safe (methods no-op).
+func syncProvidersFromConfig(
+	logger *logger.Logger,
+	sources []sync.SourceConfig,
+	syncMetricsRecorder *syncmetrics.Recorder,
+) ([]sync.ISync, error) {
 	builder := syncbuilder.NewSyncBuilder()
+	builder.SyncMetricsRecorder = syncMetricsRecorder
 	syncs, err := builder.SyncsFromConfig(sources, logger)
 	if err != nil {
 		return nil, fmt.Errorf("could not create sync sources from config: %w", err)

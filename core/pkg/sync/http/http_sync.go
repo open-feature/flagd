@@ -10,12 +10,14 @@ import (
 	parseUrl "net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/open-feature/flagd/core/pkg/logger"
 	"github.com/open-feature/flagd/core/pkg/sync"
 	"github.com/open-feature/flagd/core/pkg/sync/internal/polling"
+	"github.com/open-feature/flagd/core/pkg/sync/syncmetrics"
 	"github.com/open-feature/flagd/core/pkg/utils"
 	"go.uber.org/zap"
 	"golang.org/x/oauth2"
@@ -29,14 +31,25 @@ type Sync struct {
 	lastBodySHA string
 	logger      *logger.Logger
 	authHeader  string
-	headers     map[string]string
-	interval    uint32
-	ready       atomic.Bool
-	eTag        string
-	timeoutS    time.Duration
+	// authHeaderPath, when set, takes precedence over authHeader
+	authHeaderPath string
+	headers        map[string]string
+	interval       uint32
+	ready          atomic.Bool
+	eTag           string
+	timeoutS       time.Duration
 
 	oauthCredential *oauthCredentialHandler
+
+	// syncMetricsRecorder is the source-agnostic client-side sync-metrics recorder shared
+	// by every sync provider. Nil is safe — record methods no-op on nil.
+	syncMetricsRecorder *syncmetrics.Recorder
 }
+
+// SetSyncMetricsRecorder wires the shared syncmetrics.Recorder onto this provider. Called
+// by SyncBuilder after construction so NewHTTP retains its existing signature for
+// backward compatibility with test call sites.
+func (hs *Sync) SetSyncMetricsRecorder(r *syncmetrics.Recorder) { hs.syncMetricsRecorder = r }
 
 type oauthCredentialHandler struct {
 	clientId           string
@@ -95,6 +108,7 @@ func (hs *Sync) ReSync(ctx context.Context, dataSync chan<- sync.DataSync) error
 		return err
 	}
 	dataSync <- sync.DataSync{FlagData: msg, Source: hs.uri}
+	hs.syncMetricsRecorder.RecordFlagConfigReceived(ctx, syncmetrics.SourceHTTP, hs.uri, "")
 	return nil
 }
 
@@ -122,6 +136,7 @@ func (hs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 	hs.logger.Debug(fmt.Sprintf("polling %s every %ds (offset: %ds)", hs.uri, hs.interval, hs.poller.Offset()))
 
 	dataSync <- sync.DataSync{FlagData: fetch, Source: hs.uri}
+	hs.syncMetricsRecorder.RecordFlagConfigReceived(ctx, syncmetrics.SourceHTTP, hs.uri, "")
 
 	hs.poller.Start(ctx, func() {
 		hs.logger.Debug(fmt.Sprintf("fetching configuration from %s", hs.uri))
@@ -140,9 +155,11 @@ func (hs *Sync) Sync(ctx context.Context, dataSync chan<- sync.DataSync) error {
 		if previousBodySHA == "" {
 			hs.logger.Debug("configuration created")
 			dataSync <- sync.DataSync{FlagData: body, Source: hs.uri}
+			hs.syncMetricsRecorder.RecordFlagConfigReceived(ctx, syncmetrics.SourceHTTP, hs.uri, "")
 		} else if previousBodySHA != hs.lastBodySHA {
 			hs.logger.Debug("configuration updated")
 			dataSync <- sync.DataSync{FlagData: body, Source: hs.uri}
+			hs.syncMetricsRecorder.RecordFlagConfigReceived(ctx, syncmetrics.SourceHTTP, hs.uri, "")
 		}
 	})
 
@@ -172,8 +189,12 @@ func (hs *Sync) fetchBody(ctx context.Context, fetchAll bool) (string, bool, err
 	req.Header.Add("Accept", "application/json")
 	req.Header.Add("Accept", "application/yaml")
 
-	if hs.authHeader != "" {
-		req.Header.Set("Authorization", hs.authHeader)
+	authHeader, err := hs.getAuthHeader()
+	if err != nil {
+		return "", false, err
+	}
+	if authHeader != "" {
+		req.Header.Set("Authorization", authHeader)
 	}
 
 	if hs.eTag != "" && !fetchAll {
@@ -284,17 +305,36 @@ func NewHTTP(config sync.SourceConfig, logger *logger.Logger, poller polling.Pol
 		canonicalHeaders[http.CanonicalHeaderKey(k)] = v
 	}
 
+	syncLogger := logger.WithFields(
+		zap.String("component", "sync"),
+		zap.String("sync", "http"),
+	)
+	if config.AuthHeader != "" && config.AuthHeaderPath != "" {
+		syncLogger.Warn(fmt.Sprintf("both authHeader and authHeaderPath are set for %s, authHeader is ignored", config.URI))
+	}
+
 	return &Sync{
-		uri: config.URI,
-		logger: logger.WithFields(
-			zap.String("component", "sync"),
-			zap.String("sync", "http"),
-		),
+		uri:             config.URI,
+		logger:          syncLogger,
 		authHeader:      config.AuthHeader,
+		authHeaderPath:  config.AuthHeaderPath,
 		headers:         canonicalHeaders,
 		interval:        interval,
 		poller:          poller,
 		oauthCredential: oauthCredential,
 		timeoutS:        time.Duration(config.TimeoutS),
 	}
+}
+
+// getAuthHeader reads authHeaderPath on every request so rotated secrets are picked up
+func (hs *Sync) getAuthHeader() (string, error) {
+	if hs.authHeaderPath == "" {
+		return hs.authHeader, nil
+	}
+	value, err := os.ReadFile(hs.authHeaderPath)
+	if err != nil {
+		return "", fmt.Errorf("error reading authHeaderPath %s: %w", hs.authHeaderPath, err)
+	}
+	// mounted secrets often end with a newline
+	return strings.TrimSpace(string(value)), nil
 }

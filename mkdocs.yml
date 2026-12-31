@@ -83,6 +83,7 @@ nav:
   - 'Architecture': 'architecture.md'
   - 'Guides':
     - 'Migrating to Flag Sets': 'guides/migrating-to-flag-sets.md'
+    - 'Running A/B Experiments': 'guides/experimentation.md'
   - 'OpenFeature Providers':
     - 'providers/index.md'
     - 'Go': 'providers/go.md'
@@ -107,10 +108,12 @@ nav:
       - 'Definition Overview': 'reference/flag-definitions.md'
       - 'Custom Operations':
         - 'Fractional': 'reference/custom-operations/fractional-operation.md'
+        - 'Resolve': 'reference/custom-operations/resolve-operation.md'
         - 'Semantic Version': 'reference/custom-operations/semver-operation.md'
         - 'String Comparison': 'reference/custom-operations/string-comparison-operation.md'
       - 'Schema': 'reference/schema.md'
     - 'Monitoring': 'reference/monitoring.md'
+    - 'FIPS 140-3': 'reference/fips-140-3.md'
     - 'Specifications':
       - 'Providers': 'reference/specifications/providers.md'
       - 'Protobuf Schemas': 'reference/specifications/protos.md' 

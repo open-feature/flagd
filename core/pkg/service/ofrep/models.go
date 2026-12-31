@@ -22,6 +22,24 @@ type EvaluationSuccess struct {
 type BulkEvaluationResponse struct {
 	Flags    []interface{}  `json:"flags"`
 	Metadata model.Metadata `json:"metadata"`
+	// EventStreams advertises SSE endpoints clients can subscribe to for change
+	// notifications, per OpenFeature protocol ADR-0008. Omitted when SSE is disabled.
+	EventStreams []EventStream `json:"eventStreams,omitempty"`
+}
+
+// EventStream describes a Server-Sent Events endpoint a client can subscribe to in order to
+// be notified (via a `refetchEvaluation` event) when the flag configuration changes.
+type EventStream struct {
+	Type               string               `json:"type"`
+	Endpoint           *EventStreamEndpoint `json:"endpoint"`
+	InactivityDelaySec int                  `json:"inactivityDelaySec,omitempty"`
+}
+
+// EventStreamEndpoint is the ADR-0008 structured form of an event-stream location. Origin is
+// optional; when omitted the client resolves RequestUri against its OFREP base URL origin.
+type EventStreamEndpoint struct {
+	Origin     string `json:"origin,omitempty"`
+	RequestUri string `json:"requestUri"`
 }
 
 type EvaluationError struct {
@@ -54,28 +72,18 @@ func BulkEvaluationResponseFrom(resolutions []evaluator.AnyValue, metadata model
 	}
 
 	return BulkEvaluationResponse{
-		evaluations,
-		metadata,
+		Flags:    evaluations,
+		Metadata: metadata,
 	}
 }
 
 func SuccessResponseFrom(result evaluator.AnyValue) EvaluationSuccess {
-	// if reason is fallback, we want to omit the value and variant from the response, and set reason to default
-	if result.Reason == model.FallbackReason {
+	// no variant means no value (code default); reasons only affect telemetry and side effects such as caching
+	if result.Variant == "" {
 		return EvaluationSuccess{
 			Value:    nil, // not marshalled due to omitempty
 			Key:      result.FlagKey,
-			Reason:   model.DefaultReason,
-			Variant:  "", // not marshalled due to omitempty
-			Metadata: result.Metadata,
-		}
-	}
-	// if reason is disabled, we want to omit the value and variant from the response
-	if result.Reason == model.DisabledReason {
-		return EvaluationSuccess{
-			Value:    nil, // not marshalled due to omitempty
-			Key:      result.FlagKey,
-			Reason:   model.DisabledReason,
+			Reason:   result.Reason,
 			Variant:  "", // not marshalled due to omitempty
 			Metadata: result.Metadata,
 		}

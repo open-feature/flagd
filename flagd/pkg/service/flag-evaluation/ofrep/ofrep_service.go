@@ -9,10 +9,16 @@ import (
 
 	"github.com/open-feature/flagd/core/pkg/evaluator"
 	"github.com/open-feature/flagd/core/pkg/logger"
+	"github.com/open-feature/flagd/core/pkg/store"
 	"github.com/open-feature/flagd/core/pkg/telemetry"
+	"github.com/open-feature/flagd/flagd/pkg/service/flag-evaluation/ofrep/sse"
+	compressmw "github.com/open-feature/flagd/flagd/pkg/service/middleware/compress"
 	corsmw "github.com/open-feature/flagd/flagd/pkg/service/middleware/cors"
 	"golang.org/x/sync/errgroup"
 )
+
+// ssePath is the endpoint OFREP clients subscribe to for change notifications (ADR-0008).
+const ssePath = "/ofrep/v1/sse"
 
 type IOfrepService interface {
 	// Start the OFREP service with context for shutdown
@@ -26,30 +32,77 @@ type SvcConfiguration struct {
 	MetricsRecorder       telemetry.IMetricsRecorder
 	MaxRequestBodyBytes   int64
 	MaxRequestHeaderBytes int64
+
+	// SSE (ADR-0008) settings
+	SSEEnabled            bool
+	SSEInactivityDelaySec int
+	SSEPublicURL          string
 }
 
 type Service struct {
 	logger *logger.Logger
 	port   uint16
 	server *http.Server
+	sse    *sse.Service
 }
 
 func NewOfrepService(
-	evaluator evaluator.IEvaluator, origins []string, cfg SvcConfiguration, contextValues map[string]any, headerToContextKeyMappings map[string]string,
+	evaluator evaluator.IEvaluator, flagStore store.IStore, origins []string, cfg SvcConfiguration, contextValues map[string]any, headerToContextKeyMappings map[string]string,
 ) (*Service, error) {
 	corsMiddleware := corsmw.New(origins)
 
-	var h http.Handler = NewOfrepHandler(
+	// SSE requires a flag store to watch; without one we cannot serve or advertise it, so treat
+	// a missing store as SSE disabled rather than crashing later in the tracker goroutine.
+	sseEnabled := cfg.SSEEnabled
+	if sseEnabled && flagStore == nil {
+		cfg.Logger.Warn("OFREP SSE requested but no flag store was provided; disabling SSE")
+		sseEnabled = false
+	}
+
+	var sseService *sse.Service
+	sseCfg := SSEConfig{
+		Enabled:            sseEnabled,
+		InactivityDelaySec: cfg.SSEInactivityDelaySec,
+		PublicURL:          cfg.SSEPublicURL,
+	}
+	if sseEnabled {
+		sseService = sse.New(flagStore, sse.Config{Logger: cfg.Logger})
+		sseCfg.Versioner = sseService.Tracker()
+	}
+
+	// Compression is handed to the evaluate routes rather than wrapped around the whole mux: the
+	// SSE stream registered below must stay uncompressed so each event reaches the client as it is
+	// flushed, and the per-route metrics middleware should see the compressed byte count.
+	compression, err := compressmw.New()
+	if err != nil {
+		return nil, err
+	}
+
+	ofrepHandler := NewOfrepHandler(
 		cfg.Logger,
 		evaluator,
 		contextValues,
 		headerToContextKeyMappings,
 		cfg.MetricsRecorder,
 		cfg.ServiceName,
+		sseCfg,
+		compression,
 	)
+
+	// Route the long-lived SSE stream separately from the request/response evaluate routes so
+	// the request-body limit is not applied to the stream. Everything else falls through to the
+	// existing OFREP handler.
+	mux := http.NewServeMux()
+	var evaluateHandler = ofrepHandler
 	if cfg.MaxRequestBodyBytes > 0 {
-		h = http.MaxBytesHandler(h, cfg.MaxRequestBodyBytes)
+		evaluateHandler = http.MaxBytesHandler(evaluateHandler, cfg.MaxRequestBodyBytes)
 	}
+	if sseService != nil {
+		sseService.Register(mux, ssePath)
+	}
+	mux.Handle("/", evaluateHandler)
+
+	var h http.Handler = mux
 	h = corsMiddleware.Handler(h)
 
 	server := http.Server{
@@ -65,6 +118,7 @@ func NewOfrepService(
 		logger: cfg.Logger,
 		port:   cfg.Port,
 		server: &server,
+		sse:    sseService,
 	}, nil
 }
 
@@ -80,6 +134,12 @@ func (s Service) Start(ctx context.Context) error {
 
 		return nil
 	})
+
+	if s.sse != nil {
+		group.Go(func() error {
+			return s.sse.Start(gCtx)
+		})
+	}
 
 	group.Go(func() error {
 		<-gCtx.Done()

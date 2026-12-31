@@ -1,5 +1,126 @@
 # Changelog
 
+## [0.20.0](https://github.com/open-feature/flagd/compare/core/v0.19.3...core/v0.20.0) (2026-12-24)
+
+
+### `resolve` targeting operator
+
+This release adds support for `resolve`, a terminal targeting operator: wherever a rule would return a variant name, it can return `resolve` instead, ending evaluation with that variant plus a custom reason and metadata ([ADR](https://github.com/open-feature/flagd/blob/main/docs/architecture-decisions/targeting-variant-metadata.md)).
+
+Currently every rule-driven result reports `TARGETING_MATCH`, so consumers can't tell which branch of a rule fired, or why. With `resolve`, each branch can say so, e.g. reason `BETA_TESTER` with `details: "internal beta list"`.
+
+> [!IMPORTANT]
+> Upgrade flagd and all in-process providers before using `resolve` in flag configurations. Older versions don't support it, and fail to evaluate flags that use it.
+
+See [flagd/#2090](https://github.com/open-feature/flagd/issues/2090) for the supported versions.
+
+### ⚠ BREAKING CHANGES
+
+* **core:** null resolve variants and free-form reasons ([#2140](https://github.com/open-feature/flagd/issues/2140))
+
+### ✨ New Features
+
+* add resolve operator support ([#2127](https://github.com/open-feature/flagd/issues/2127)) ([66d0faf](https://github.com/open-feature/flagd/commit/66d0fafb80ce2eb9b83302e2c0a7de1dc94cb375))
+* **core:** null resolve variants and free-form reasons ([#2140](https://github.com/open-feature/flagd/issues/2140)) ([8d36800](https://github.com/open-feature/flagd/commit/8d3680093e2a0184f5f47ceeed7ee88c2392c951))
+* **sync:** read the http sync auth header from a file ([#2128](https://github.com/open-feature/flagd/issues/2128)) ([eac0b9e](https://github.com/open-feature/flagd/commit/eac0b9ef246bdd03604b9fcb1a56179ffa160c2d))
+
+
+### 🧹 Chore
+
+* update flagd schemas to json-schema v0.2.17 ([#2156](https://github.com/open-feature/flagd/issues/2156)) ([5a486f5](https://github.com/open-feature/flagd/commit/5a486f54953f4563ecc90c6fcad1a63dace729af))
+
+## [0.19.3](https://github.com/open-feature/flagd/compare/core/v0.19.2...core/v0.19.3) (2026-11-17)
+
+
+### 🐛 Bug Fixes
+
+* debug logging for op errs, sample logging ([#2019](https://github.com/open-feature/flagd/issues/2019)) ([50d0f55](https://github.com/open-feature/flagd/commit/50d0f559adbd2318ffc2c2cc83ebf229ec034e70))
+* **security:** bump jsonlogic to v3.10.2 (GHSA-mw4w-7w23-cg45) ([#2129](https://github.com/open-feature/flagd/issues/2129)) ([bf85e04](https://github.com/open-feature/flagd/commit/bf85e04d95c1b850a28fe883cde767db969cf37d))
+* **security:** update module github.com/go-jose/go-jose/v4 to v4.1.6 [security] ([#2114](https://github.com/open-feature/flagd/issues/2114)) ([bf167aa](https://github.com/open-feature/flagd/commit/bf167aaa7686f78bcd206f8b76365d4babfb5a5d))
+
+## [0.19.2](https://github.com/open-feature/flagd/compare/core/v0.19.1...core/v0.19.2) (2026-10-28)
+
+
+### 🐛 Bug Fixes
+
+* bump flagd-schemas to v0.2.15 ([#2113](https://github.com/open-feature/flagd/issues/2113)) ([7c949bd](https://github.com/open-feature/flagd/commit/7c949bd8065429eddc8940f64dcdcb82e39c2eac))
+* **sync:** watch only the configured FeatureFlag in kubernetes sync ([#2095](https://github.com/open-feature/flagd/issues/2095)) ([1cf2e5d](https://github.com/open-feature/flagd/commit/1cf2e5d8ca8d2e04049a322e0cfda880452b50eb))
+
+## [0.19.1](https://github.com/open-feature/flagd/compare/core/v0.19.0...core/v0.19.1) (2026-10-26)
+
+
+### 🐛 Bug Fixes
+
+* bound evaluation HTTP metric labels ([#2092](https://github.com/open-feature/flagd/issues/2092)) ([f2e7713](https://github.com/open-feature/flagd/commit/f2e7713ae4fe682cb8bdd2293ecf2ae1717d6b3a))
+* record OFREP and sync HTTP metrics once ([#2103](https://github.com/open-feature/flagd/issues/2103)) ([0a39a29](https://github.com/open-feature/flagd/commit/0a39a29144187fd6db3246fcc0ef16ad230801d3))
+
+
+### ✨ New Features
+
+* add flag set ID to evaluation metrics ([#2078](https://github.com/open-feature/flagd/issues/2078)) ([10f2ca0](https://github.com/open-feature/flagd/commit/10f2ca00c67bf81499f67235f9cb3fc1c51d4ee4))
+* strict numeric range opt, TYPE_MISMATCH on precision loss ([#2100](https://github.com/open-feature/flagd/issues/2100)) ([5cf6fff](https://github.com/open-feature/flagd/commit/5cf6fff17b9ba3604f0c1ec77170d81eb02bbaed))
+
+## [0.19.0](https://github.com/open-feature/flagd/compare/core/v0.18.1...core/v0.19.0) (2026-10-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* bucket on any context type; (fractional re-assignment) ([#2011](https://github.com/open-feature/flagd/issues/2011))
+
+### ✨ New Features
+
+* bucket on any context type; (fractional re-assignment) ([#2011](https://github.com/open-feature/flagd/issues/2011)) ([0e344d2](https://github.com/open-feature/flagd/commit/0e344d2d49c2ddbd8cc6908d2331a284aafb71b3))
+
+
+### 🧹 Chore
+
+* bump golangci-lint to v2.14.0, fail lint on any module error ([109e3a0](https://github.com/open-feature/flagd/commit/109e3a04112eee309cc112de03f44ab81fd55187))
+
+## [0.18.1](https://github.com/open-feature/flagd/compare/core/v0.18.0...core/v0.18.1) (2026-10-06)
+
+
+### 🧹 Chore
+
+* **deps:** update opentelemetry-go monorepo ([#2081](https://github.com/open-feature/flagd/issues/2081)) ([b9c8b7e](https://github.com/open-feature/flagd/commit/b9c8b7e20a99e166059d2629395e73e1f643dbcf))
+* **deps:** update opentelemetry-go-contrib monorepo to v0.71.0 ([#2082](https://github.com/open-feature/flagd/issues/2082)) ([ad43dc4](https://github.com/open-feature/flagd/commit/ad43dc4bb624a313099552934af085e41e872dbf))
+* **deps:** update opentelemetry-go-contrib monorepo to v0.72.0 ([#2084](https://github.com/open-feature/flagd/issues/2084)) ([c8ff57a](https://github.com/open-feature/flagd/commit/c8ff57a106f442cccebe7f59a08725f94b1915e5))
+
+## [0.18.0](https://github.com/open-feature/flagd/compare/core/v0.17.0...core/v0.18.0) (2026-09-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sync:** server-side sync metrics renamed (client metrics added alongside):   feature_flag.flagd.sync.active_streams  -> feature_flag.flagd.sync.server.active_streams   feature_flag.flagd.sync.stream.duration -> feature_flag.flagd.sync.server.stream.duration
+
+### 🐛 Bug Fixes
+
+* **security:** update module go.opentelemetry.io/otel/sdk to v1.45.0 [security] ([#2056](https://github.com/open-feature/flagd/issues/2056)) ([904232a](https://github.com/open-feature/flagd/commit/904232a03b89f55a632aea35733777e98f678382))
+
+
+### ✨ New Features
+
+* enable override of `TraceProvider` in JSON evaluations ([#2070](https://github.com/open-feature/flagd/issues/2070)) ([d090fa7](https://github.com/open-feature/flagd/commit/d090fa742884034a4733d94c40b3d9187b93e389))
+* **sync:** instrument the outbound sync channel (flagd as client) ([#2051](https://github.com/open-feature/flagd/issues/2051)) ([ad63aad](https://github.com/open-feature/flagd/commit/ad63aad303abc1f78f62765e01a6dd216c50dbad))
+
+## [0.17.0](https://github.com/open-feature/flagd/compare/core/v0.16.2...core/v0.17.0) (2026-09-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* make file poll interval configurable ([#2045](https://github.com/open-feature/flagd/issues/2045))
+
+### 🐛 Bug Fixes
+
+* **security:** update module google.golang.org/grpc to v1.83.1 [security] ([#2043](https://github.com/open-feature/flagd/issues/2043)) ([e17886a](https://github.com/open-feature/flagd/commit/e17886a01f1960b4d36e3d79ea7474f129abb2b7))
+
+
+### ✨ New Features
+
+* Create additional FIPS 140-3 mode ([#2039](https://github.com/open-feature/flagd/issues/2039)) ([22128a1](https://github.com/open-feature/flagd/commit/22128a1519d7e603fa6402eb9264ccf390ff23a8))
+* HTTP fetch equivalent of the gRPC FetchAllFlags ([#2037](https://github.com/open-feature/flagd/issues/2037)) ([48be8de](https://github.com/open-feature/flagd/commit/48be8de6209e15fe8a8aa7c57ff93ea770ec74cd))
+* make file poll interval configurable ([#2045](https://github.com/open-feature/flagd/issues/2045)) ([58a47b9](https://github.com/open-feature/flagd/commit/58a47b9f81a0802ec3c5e8a9ef81a8146e900aec))
+* SSE support for OFREP endpoints ([#2012](https://github.com/open-feature/flagd/issues/2012)) ([aa042fe](https://github.com/open-feature/flagd/commit/aa042fe42669710364c40e6a1c29093baa3cf863))
+
 ## [0.16.2](https://github.com/open-feature/flagd/compare/core/v0.16.1...core/v0.16.2) (2026-08-14)
 
 
