@@ -34,7 +34,7 @@ type Evaluator interface {
 | `flagd-api-testkit`             | `github.com/open-feature/flagd/api-testkit`, running the [flagd testbed](https://github.com/open-feature/flagd-testbed)'s evaluator features |
 
 The module lives next to flagd/core, the reference evaluator, so the dependencies point one way:
-evaluators (flagd/core, [flagd-evaluator](https://github.com/open-feature/flagd-evaluator), your own) implement this interface, and the flagd provider consumes it.
+evaluators (flagd/core or your own) implement this interface, and the flagd provider consumes it.
 
 ## No dependency needed
 
