@@ -560,18 +560,11 @@ func BenchmarkResolveBooleanValue(b *testing.B) {
 	reqID := "test"
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveBooleanValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						assert.Equal(b, test.val, val)
-						assert.Equal(b, test.reason, reason)
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+			b.ReportAllocs()
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveBooleanValue(ctx, reqID, test.flagKey, test.context)
+				benchBool, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
@@ -636,18 +629,11 @@ func BenchmarkResolveStringValue(b *testing.B) {
 	reqID := "test"
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveStringValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						assert.Equal(b, test.val, val)
-						assert.Equal(b, test.reason, reason)
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+			b.ReportAllocs()
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveStringValue(ctx, reqID, test.flagKey, test.context)
+				benchString, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
@@ -712,18 +698,11 @@ func BenchmarkResolveFloatValue(b *testing.B) {
 	reqID := "test"
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test: %s", test.flagKey), func(b *testing.B) {
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveFloatValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						assert.Equal(b, test.val, val)
-						assert.Equal(b, test.reason, reason)
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+			b.ReportAllocs()
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveFloatValue(ctx, reqID, test.flagKey, test.context)
+				benchFloat, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
@@ -872,18 +851,11 @@ func BenchmarkResolveIntValue(b *testing.B) {
 	reqID := "test"
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveIntValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						assert.Equal(b, test.val, val)
-						assert.Equal(b, test.reason, reason)
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+			b.ReportAllocs()
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveIntValue(ctx, reqID, test.flagKey, test.context)
+				benchInt, benchReason, benchErr = val, reason, err
 			}
 		})
 	}
@@ -966,21 +938,11 @@ func BenchmarkResolveObjectValue(b *testing.B) {
 	reqID := "test"
 	for _, test := range tests {
 		b.Run(fmt.Sprintf("test %s", test.flagKey), func(b *testing.B) {
-			for i := 0; i < b.N; i++ {
-				val, _, reason, _, err := evaluator.ResolveObjectValue(context.TODO(), reqID, test.flagKey, test.context)
-
-				if test.errorCode == "" {
-					if assert.NoError(b, err) {
-						marshalled, err := json.Marshal(val)
-						if assert.NoError(b, err) {
-							assert.JSONEq(b, test.val, string(marshalled))
-							assert.Equal(b, test.reason, reason)
-						}
-					}
-				} else {
-					assert.Equal(b, model.ErrorReason, reason)
-					assert.EqualError(b, err, test.errorCode)
-				}
+			b.ReportAllocs()
+			ctx := b.Context()
+			for b.Loop() {
+				val, _, reason, _, err := evaluator.ResolveObjectValue(ctx, reqID, test.flagKey, test.context)
+				benchMap, benchReason, benchErr = val, reason, err
 			}
 		})
 	}

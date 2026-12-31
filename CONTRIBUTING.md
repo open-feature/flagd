@@ -104,6 +104,73 @@ grpcurl -import-path schemas/protobuf/flagd/sync/v1/ -proto sync.proto -plaintex
 grpcurl -import-path schemas/protobuf/flagd/sync/v1/ -proto sync.proto -plaintext localhost:8015 flagd.sync.v1.FlagSyncService/SyncFlags | jq
 ```
 
+### Benchmarking
+
+flagd has Go benchmarks covering the evaluation hot paths (`core/pkg/evaluator`)
+and the flag evaluation services (`flagd/pkg/service/...`). Benchmarks are
+correctness-neutral: they measure performance only and duplicate the coverage
+of the `Test*` functions they sit next to.
+
+Run the evaluator benchmarks locally with (the subshell keeps your shell in
+the repository root afterwards):
+
+```sh
+(
+  cd core
+  go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/
+)
+```
+
+Useful flags:
+
+- `-benchmem` reports allocations per operation and bytes allocated.
+- `-benchtime` controls how long each benchmark runs (e.g. `500ms`, `2s`, or a
+  fixed iteration count like `10000x`).
+- `-count=N` repeats every benchmark N times, producing the multiple samples
+  needed for statistical comparison.
+- `-cpu=1` sets `GOMAXPROCS=1`, limiting concurrent Go execution to one
+  logical processor; it does not enforce OS CPU affinity.
+
+To compare two runs statistically, save each run's output to a file and use
+`benchstat`. Install the pinned version through the Makefile, like the other
+developer tools. Run this whole example from the repository root, where the
+Makefile lives:
+
+```sh
+make install-benchstat
+
+# benchstat installs into GOBIN, or into the bin directory under the first
+# GOPATH entry when GOBIN is unset. GOPATH entries are separated by ':' on
+# Unix and ';' on Windows.
+BENCHSTAT_DIR="$(go env GOBIN)"
+if [ -z "$BENCHSTAT_DIR" ]; then
+  case "$(go env GOOS)" in
+    windows*) sep=';' ;;
+    *) sep=':' ;;
+  esac
+  BENCHSTAT_DIR="$(go env GOPATH | cut -d"$sep" -f1)/bin"
+fi
+
+cd core
+go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/ > old.txt
+# ... make your change ...
+go test -run '^$' -bench . -benchmem -benchtime=1s -count=6 ./pkg/evaluator/ > new.txt
+
+"$BENCHSTAT_DIR/benchstat" old.txt new.txt
+```
+
+A few things to keep in mind when reading results:
+
+- Laptops, shared CI runners and VMs have noisy neighbors and CPU frequency
+  scaling; run benchmarks on an otherwise idle machine and prefer `-cpu=1`.
+- A single run is not a measurement.
+  Each side needs at least four samples for a two-sided p-value below 0.05
+  to be attainable at all, and six samples per side (what the CI workflow
+  uses) for a useful 95% confidence interval.
+- The `Benchmark` workflow in `.github/workflows/benchmark.yml` runs the suite
+  on pushes to `main` and reports a benchstat comparison on pull requests.
+  It is reporting-only and does not gate merges.
+
 ## DCO Sign-Off
 
 A DCO (Developer Certificate of Origin) sign-off is a line placed at the end of
