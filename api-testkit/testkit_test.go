@@ -126,6 +126,40 @@ func (e stubEvaluator) ResolveObjectValue(context.Context, string, map[string]an
 	return nil, e.variant, e.reason, nil, nil
 }
 
+// A flag without a defaultVariant must report FALLBACK, although the testbed feature still says DEFAULT.
+func TestNoDefaultVariantExpectsFallback(t *testing.T) {
+	const flags = `{"flags": {
+		"no-default": {"state": "ENABLED", "variants": {"on": true}},
+		"null-default": {"state": "ENABLED", "variants": {"on": true}, "defaultVariant": null},
+		"with-default": {"state": "ENABLED", "variants": {"on": true}, "defaultVariant": "on"}
+	}}`
+	check := func(key, reported string) error {
+		s := &scenario{flags: flags, flagKey: key, evaluated: true, result: result{reason: reported}}
+		return s.reasonShouldBe(flagdapi.ReasonDefault)
+	}
+
+	for _, key := range []string{"no-default", "null-default"} {
+		if err := check(key, flagdapi.ReasonDefault); err == nil {
+			t.Errorf("%s: plain DEFAULT should fail", key)
+		}
+		if err := check(key, flagdapi.ReasonFallback); err != nil {
+			t.Errorf("%s: FALLBACK should pass: %v", key, err)
+		}
+	}
+	// a resolve rule may return a variant with the reason DEFAULT
+	s := &scenario{flags: flags, flagKey: "no-default", evaluated: true,
+		result: result{variant: "on", reason: flagdapi.ReasonDefault}}
+	if err := s.reasonShouldBe(flagdapi.ReasonDefault); err != nil {
+		t.Errorf("no-default with a variant: DEFAULT should pass: %v", err)
+	}
+	if err := check("with-default", flagdapi.ReasonDefault); err != nil {
+		t.Errorf("with-default: DEFAULT should pass: %v", err)
+	}
+	if err := check("with-default", flagdapi.ReasonFallback); err == nil {
+		t.Error("with-default: FALLBACK should fail")
+	}
+}
+
 // Whether there is a value follows from the variant, never from the reason, which is compared as it is.
 func TestValueFollowsTheVariant(t *testing.T) {
 	tests := []struct {

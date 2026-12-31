@@ -46,7 +46,9 @@ The steps resolve flags through the `Evaluator` and apply the flagd provider's c
 - on an error, the default value, reason `ERROR` and the error code, normalized to `FLAG_NOT_FOUND`, `TYPE_MISMATCH`, `PARSE_ERROR` or `GENERAL`;
 - without an error and without a variant, the default value.
 
-The variant alone decides whether there is a value. Reasons are free-form and compared as the evaluator reports them.
+The variant alone decides whether there is a value. Reasons are compared as the evaluator reports them.
+An enabled flag without a `defaultVariant` reports `FALLBACK` when targeting gives neither a variant nor a reason of its own.
+Until the testbed's `no-default-variant.feature` expects it, an expected `DEFAULT` for such a flag is checked as `FALLBACK`.
 
 Context values use `bool`, `string`, `int64`, `float64` and `map[string]any`; the targeting key is passed as `targetingKey`.
 

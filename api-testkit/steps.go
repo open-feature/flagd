@@ -166,10 +166,30 @@ func (s *scenario) reasonShouldBe(expected string) error {
 	if err != nil {
 		return err
 	}
+	if expected == flagdapi.ReasonDefault && r.variant == "" && !hasDefaultVariant(s.flags, s.flagKey) {
+		// Workaround until the testbed's no-default-variant feature expects FALLBACK (flagd#2147): a flag
+		// without a defaultVariant has no variant to serve when the feature expects DEFAULT.
+		expected = flagdapi.ReasonFallback
+	}
 	if r.reason != expected {
 		return fmt.Errorf("expected reason %s, got %s (error %v)", expected, r.reason, r.err)
 	}
 	return nil
+}
+
+// hasDefaultVariant reports whether the flag has a non-null defaultVariant in the flag configuration. A flag
+// that is not in the configuration counts as having one, so the expected reason is compared as it is.
+func hasDefaultVariant(flagsJSON, flagKey string) bool {
+	var config struct {
+		Flags map[string]struct {
+			DefaultVariant *string `json:"defaultVariant"`
+		} `json:"flags"`
+	}
+	if err := json.Unmarshal([]byte(flagsJSON), &config); err != nil {
+		return true
+	}
+	flag, ok := config.Flags[flagKey]
+	return !ok || (flag.DefaultVariant != nil && *flag.DefaultVariant != "")
 }
 
 func (s *scenario) variantShouldBe(expected string) error {
