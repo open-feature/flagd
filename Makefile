@@ -52,7 +52,7 @@ build-flagd-fips:
 	$(FIPS_ENV) go build -tags $(FIPS_TAGS) -ldflags "-X main.version=dev -X main.commit=$$(git rev-parse --short HEAD) -X main.date=$$(date +%FT%TZ)" -o ./bin/flagd-fips ./flagd
 	go version -m ./bin/flagd-fips | grep -E 'GOFIPS140=|-tags='
 .PHONY: test
-test: test-core test-flagd test-flagd-proxy test-api
+test: test-core test-flagd test-flagd-proxy test-api test-conformance
 test-core:
 	go test -race -covermode=atomic -cover -short ./core/pkg/... -coverprofile=core-coverage.out
 test-flagd:
@@ -60,7 +60,9 @@ test-flagd:
 test-flagd-proxy:
 	go test -race -covermode=atomic -cover -short ./flagd-proxy/pkg/... -coverprofile=flagd-proxy-coverage.out
 test-api:
-	go test -race -covermode=atomic -cover -short ./api/... -coverprofile=api-coverage.out
+	go test -race -covermode=atomic -cover -short ./api/... ./api-testkit/... -coverprofile=api-coverage.out
+test-conformance:
+	go test -race -short ./test/conformance/...
 # fips140=only makes non-approved algorithms error or panic, so this fails if a
 # tested path reaches MD5, SHA-1, RC4, 3DES or ChaCha20-Poly1305. Test mode only;
 # released binaries run with fips140=on.
@@ -70,7 +72,7 @@ test-api:
 # TLS negotiate X25519 and fail under fips140=only.
 .PHONY: test-fips
 test-fips:
-	$(FIPS_ENV) go test -tags $(FIPS_TAGS) -short -count=1 -exec 'env GODEBUG=fips140=only' ./core/... ./flagd/... ./flagd-proxy/...
+	$(FIPS_ENV) go test -tags $(FIPS_TAGS) -short -count=1 -exec 'env GODEBUG=fips140=only' ./core/... ./flagd/... ./flagd-proxy/... ./test/conformance/...
 
 # Regenerate the crypto dependency closure recorded in the FIPS docs. Pinned to
 # linux/amd64: the closure is platform-dependent, so an unpinned run would
