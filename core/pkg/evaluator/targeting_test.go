@@ -16,8 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// encodedVariant names a targeting result by its JSON encoding, as evaluation
-// did before it read string results directly.
+// encodedVariant names a non-string targeting result by its JSON encoding
 func encodedVariant(t *testing.T, output any) (string, bool) {
 	t.Helper()
 	result, err := json.Marshal(output)
@@ -29,12 +28,24 @@ func encodedVariant(t *testing.T, output any) (string, bool) {
 	return strings.ReplaceAll(trimmed, "\"", ""), false
 }
 
-func TestTargetingVariantMatchesEncodedResult(t *testing.T) {
-	outputs := []any{
-		nil, "on", "", "with space", "ünïcödé", "a<b", "a>b", "a&b", `a"b`, `a\b`, "tab\t", "line sep",
-		"\xff", "�", true, false, 1.0, 1.5, -0.0, []any(nil), []any{"a"}, map[string]any{"a": "b"},
+func TestTargetingVariant(t *testing.T) {
+	// a string result is the variant, unchanged
+	strs := []string{
+		"on", "", "with space", "ünïcödé", "a<b", "a>b", "a&b", `a"b`, `a\b`, "tab\t", "line sep",
+		"\xff", "�",
 	}
-	for _, output := range outputs {
+	for _, output := range strs {
+		t.Run(fmt.Sprintf("%#v", output), func(t *testing.T) {
+			variant, isNull, err := targetingVariant(output)
+			require.NoError(t, err)
+			assert.Equal(t, output, variant)
+			assert.False(t, isNull)
+		})
+	}
+
+	// any other result is named by its encoding
+	others := []any{nil, true, false, 1.0, 1.5, -0.0, []any(nil), []any{"a"}, map[string]any{"a": "b"}}
+	for _, output := range others {
 		t.Run(fmt.Sprintf("%#v", output), func(t *testing.T) {
 			variant, isNull, err := targetingVariant(output)
 			require.NoError(t, err)

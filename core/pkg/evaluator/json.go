@@ -445,25 +445,15 @@ func (je *Resolver) evaluateVariant(ctx context.Context, reqID string, flagKey s
 			return variant, flag.Variants, reason, metadata, err
 		}
 
-		if name, ok := output.(string); ok {
-			// a string result is the variant name
-			variant = name
-		} else {
-			result, err := json.Marshal(output)
-			if err != nil {
-				je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
-				return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
-			}
+		variant, isNull, err := targetingVariant(output)
+		if err != nil {
+			je.Logger.ErrorWithID(reqID, fmt.Sprintf("error applying targeting rules: %s", err))
+			return "", flag.Variants, model.ErrorReason, metadata, errors.New(model.ParseErrorCode)
+		}
 
-			trimmed := strings.TrimSpace(string(result))
-
-			if trimmed == "null" {
-				variant, reason, err := nullResult(ctx, flag)
-				return variant, flag.Variants, reason, metadata, err
-			}
-
-			// strip whitespace and quotes from other results, such as booleans
-			variant = strings.ReplaceAll(trimmed, "\"", "")
+		if isNull {
+			variant, reason, err := nullResult(ctx, flag)
+			return variant, flag.Variants, reason, metadata, err
 		}
 
 		// if this is a valid variant, return it

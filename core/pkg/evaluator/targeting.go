@@ -108,13 +108,13 @@ func isJSONNativeObject(object map[string]any, depth int) bool {
 }
 
 // targetingVariant is the variant a targeting result names, or isNull for a
-// null result. A string json.Marshal leaves unchanged is the variant; any other
-// result is named by its JSON encoding without quotes.
+// null result. A string result is the variant; any other result is named by
+// its JSON encoding without quotes.
 func targetingVariant(output any) (variant string, isNull bool, err error) {
 	if output == nil {
 		return "", true, nil
 	}
-	if s, ok := output.(string); ok && isPlainJSONString(s) {
+	if s, ok := output.(string); ok {
 		return s, false, nil
 	}
 
@@ -129,28 +129,6 @@ func targetingVariant(output any) (variant string, isNull bool, err error) {
 	}
 	// strip whitespace and quotes from the variant
 	return strings.ReplaceAll(trimmed, "\"", ""), false, nil
-}
-
-// isPlainJSONString reports whether json.Marshal(s) is s in quotes, with
-// nothing escaped or replaced. JSON requires escaping quotes, backslashes and
-// control characters (RFC 8259, section 7); the json.Marshal docs add the
-// HTML escapes and the replacement of invalid UTF-8.
-func isPlainJSONString(s string) bool {
-	if !utf8.ValidString(s) {
-		return false // json.Marshal replaces invalid UTF-8 with U+FFFD
-	}
-	for _, r := range s {
-		switch r {
-		case '"', '\\': // RFC 8259
-			return false
-		case '<', '>', '&', '\u2028', '\u2029': // json.Marshal, for HTML
-			return false
-		}
-		if r < 0x20 { // control characters, RFC 8259
-			return false
-		}
-	}
-	return true
 }
 
 func getFlagdProperties(context map[string]any) (flagdProperties, bool) {
