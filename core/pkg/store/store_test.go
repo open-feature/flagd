@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"testing"
 	"time"
@@ -797,4 +798,25 @@ func TestQueryMetadata(t *testing.T) {
 	selector = Selector{}.WithSource(otherSource)
 	_, metadata, _ = store.Get(context.Background(), "key", &selector)
 	assert.Equal(t, metadata, model.Metadata{"source": otherSource}, "metadata did not match expected")
+}
+
+// re-storing a flag whose targeting no longer decodes must drop the stale decoded rule
+func TestUpdateDropsDecodedTargetingThatNoLongerDecodes(t *testing.T) {
+	const source = "testSource"
+	s, err := NewStore(logger.NewLogger(nil, false), []string{source})
+	require.NoError(t, err)
+
+	s.Update(source, []model.Flag{{Key: "flag", State: "ENABLED", DefaultVariant: "off",
+		Variants: map[string]any{"on": true, "off": false}, Targeting: json.RawMessage(`{"if": [true, "on", "off"]}`)}}, nil, false)
+	stored, _, err := s.Get(t.Context(), "flag", nil)
+	require.NoError(t, err)
+	_, decoded := stored.ParsedTargeting()
+	require.True(t, decoded)
+
+	stored.Targeting = json.RawMessage(`{"if": [`)
+	s.Update(source, []model.Flag{stored}, nil, false)
+	updated, _, err := s.Get(t.Context(), "flag", nil)
+	require.NoError(t, err)
+	_, decoded = updated.ParsedTargeting()
+	assert.False(t, decoded)
 }

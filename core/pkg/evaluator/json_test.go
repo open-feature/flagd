@@ -1479,22 +1479,37 @@ func TestState_Evaluator(t *testing.T) {
 			for _, v := range got {
 				expectedFlag, ok := tt.expectedOutputState[v.Key]
 				require.True(t, ok, "unexpected flag in results: %s", v.Key)
-
-				// json data can be formatted differently, hence we remove it from the object and compare separately
-				gotTargeting, err := normalizeJSON(v.Targeting)
-				require.NoError(t, err)
-				expectedTargeting, err := normalizeJSON(expectedFlag.Targeting)
-				require.NoError(t, err)
-				assert.Equal(t, expectedTargeting, gotTargeting)
-
-				// nil out targeting for struct comparison
-				v.Targeting = nil
-				expectedFlag.Targeting = nil
-
-				assert.Equal(t, expectedFlag, v)
+				assertStoredFlag(t, expectedFlag, v)
 			}
 		})
 	}
+}
+
+func assertStoredFlag(t *testing.T, expectedFlag, v model.Flag) {
+	t.Helper()
+
+	// json data can be formatted differently, hence we remove it from the object and compare separately
+	gotTargeting, err := normalizeJSON(v.Targeting)
+	require.NoError(t, err)
+	expectedTargeting, err := normalizeJSON(expectedFlag.Targeting)
+	require.NoError(t, err)
+	assert.Equal(t, expectedTargeting, gotTargeting)
+
+	// the store decodes the targeting once, when it loads the flag
+	var expectedParsed any
+	if len(expectedFlag.Targeting) > 0 {
+		require.NoError(t, json.Unmarshal(expectedFlag.Targeting, &expectedParsed))
+	}
+	gotParsed, _ := v.ParsedTargeting()
+	assert.Equal(t, expectedParsed, gotParsed)
+
+	// nil out targeting, decoded too, for struct comparison
+	v.Targeting = nil
+	expectedFlag.Targeting = nil
+	v, err = v.WithParsedTargeting()
+	require.NoError(t, err)
+
+	assert.Equal(t, expectedFlag, v)
 }
 
 func normalizeJSON(jsonData []byte) (interface{}, error) {

@@ -254,6 +254,12 @@ func (s *Store) Update(
 			flagSetId = setFlagSetId
 		}
 		newFlag.FlagSetId = flagSetId
+		// re-decode so it matches Targeting; on error none is kept and evaluation reports it
+		var err error
+		newFlag, err = newFlag.WithParsedTargeting()
+		if err != nil {
+			s.logger.Debug("unable to decode targeting", zap.String("flag", newFlag.Key), zap.Error(err))
+		}
 		newFlags[flagIdentifier{flagSetId: newFlag.FlagSetId, key: newFlag.Key}] = newFlag
 	}
 
