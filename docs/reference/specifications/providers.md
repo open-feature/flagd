@@ -158,6 +158,19 @@ RPC providers use the [evaluation protocol](./protos.md#flagdevaluationv1evaluat
 RPC providers are relatively simple to implement since they essentially call a remote flagd instance with relevant parameters, and then flagd responds with the resolved flag value.
 Of course, this means there's latency associated with RPC providers, though this is mitigated somewhat by [caching](#flag-evaluation-caching).
 
+### Error Codes
+
+When an evaluation RPC fails, RPC providers map the gRPC status code to an OpenFeature [error code](https://openfeature.dev/specification/types#error-code):
+
+| gRPC status code   | OpenFeature error code |
+| ------------------ | ---------------------- |
+| `NOT_FOUND`        | `FLAG_NOT_FOUND`       |
+| `INVALID_ARGUMENT` | `TYPE_MISMATCH`        |
+| `DATA_LOSS`        | `PARSE_ERROR`          |
+| any other code     | `GENERAL`              |
+
+Transport errors such as `UNAVAILABLE` or `DEADLINE_EXCEEDED` map to `GENERAL`, not `FLAG_NOT_FOUND`.
+
 ### Flag Evaluation Caching
 
 In RPC mode, `flagd` uses a caching mechanism which greatly reduces latency for static flags (flags without targeting rules).
