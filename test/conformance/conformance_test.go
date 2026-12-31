@@ -1,4 +1,6 @@
-package evaluator_test
+// Package conformance_test runs the flagd-api testkit against the evaluators of this repository. It is a module
+// of its own so that core does not require api-testkit, and it is not released.
+package conformance_test
 
 import (
 	"testing"

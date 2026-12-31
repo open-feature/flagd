@@ -12,7 +12,7 @@ It is the Go counterpart of the Java [`flagd-api-testkit`](https://github.com/op
 
 It runs the evaluator Gherkin features of the [flagd testbed](https://github.com/open-feature/flagd-testbed) (`evaluator/gherkin`) with [godog](https://github.com/cucumber/godog) against your evaluator, loaded with the testbed's evaluator flags (`evaluator/flags`).
 The features and flags come from the testbed's Go module (`testbed.EvaluatorFeatures()`, `testbed.EvaluatorFlags()`), so you need no submodule and nothing is copied into this module.
-flagd/core runs it against its own implementation (`core/pkg/evaluator`).
+The flagd repository runs it against flagd/core in `test/conformance`.
 
 ## Usage
 
