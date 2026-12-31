@@ -435,6 +435,67 @@ func TestSetState_Invalid_Error(t *testing.T) {
 	}
 }
 
+func TestSetState_ValidationMode(t *testing.T) {
+	tests := map[string]struct {
+		opts     []flagdEvaluator.JSONEvaluatorOption
+		rejected bool
+		warnings int
+	}{
+		"default": {warnings: 1},
+		"warn": {
+			opts:     []flagdEvaluator.JSONEvaluatorOption{flagdEvaluator.WithValidationMode(flagdEvaluator.ValidationModeWarn)},
+			warnings: 1,
+		},
+		"off": {
+			opts: []flagdEvaluator.JSONEvaluatorOption{flagdEvaluator.WithValidationMode(flagdEvaluator.ValidationModeOff)},
+		},
+		"fail": {
+			opts:     []flagdEvaluator.JSONEvaluatorOption{flagdEvaluator.WithValidationMode(flagdEvaluator.ValidationModeFail)},
+			rejected: true,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			core, logs := observer.New(zap.WarnLevel)
+			evaluator := flagdEvaluator.NewJSON(logger.NewLogger(zap.New(core), false), store.NewFlags(), tt.opts...)
+
+			require.NoError(t, evaluator.SetState(sync.DataSync{FlagData: ValidFlags, Source: "testSource"}))
+			require.Zero(t, logs.Len())
+
+			err := evaluator.SetState(sync.DataSync{FlagData: InvalidFlags, Source: "testSource"})
+			_, _, _, _, resolveErr := evaluator.ResolveBooleanValue(context.Background(), "", "validFlag", nil)
+			if tt.rejected {
+				require.ErrorContains(t, err, "does not conform to the schema")
+				require.NoError(t, resolveErr, "the last good config should stay in force")
+			} else {
+				require.NoError(t, err)
+				require.EqualError(t, resolveErr, model.FlagNotFoundErrorCode, "the invalid config should replace the old one")
+			}
+			require.Equal(t, tt.warnings, logs.FilterMessageSnippet("does not conform to the schema").Len())
+
+			// malformed JSON is rejected in every mode
+			require.Error(t, evaluator.SetState(sync.DataSync{FlagData: "{", Source: "testSource"}))
+		})
+	}
+}
+
+func TestParseValidationMode(t *testing.T) {
+	for input, want := range map[string]flagdEvaluator.ValidationMode{
+		"OFF":  flagdEvaluator.ValidationModeOff,
+		"WARN": flagdEvaluator.ValidationModeWarn,
+		"FAIL": flagdEvaluator.ValidationModeFail,
+		"fail": flagdEvaluator.ValidationModeFail,
+	} {
+		got, err := flagdEvaluator.ParseValidationMode(input)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
+	for _, input := range []string{"", "strict"} {
+		_, err := flagdEvaluator.ParseValidationMode(input)
+		require.ErrorContains(t, err, "must be one of OFF, WARN, FAIL")
+	}
+}
+
 func TestSetState_Valid_NoError(t *testing.T) {
 	evaluator := flagdEvaluator.NewJSON(logger.NewLogger(nil, false), store.NewFlags())
 

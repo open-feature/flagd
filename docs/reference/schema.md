@@ -95,6 +95,21 @@ This schema is defined in and refers to the flags schema above through the path 
 }
 ```
 
+## Validation in flagd
+
+flagd validates every flag configuration it receives against this schema.
+The [`--validation-mode`](./flagd-cli/flagd_start.md) option (or the `FLAGD_VALIDATION_MODE` environment variable) controls what happens when validation fails:
+
+| Mode             | Behavior                                                                      |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `OFF`            | The schema is not checked.                                                    |
+| `WARN` (default) | Violations are logged, and the configuration is applied anyway.               |
+| `FAIL`           | The update is rejected and logged, and the last good configuration is kept.   |
+
+With `FAIL`, one invalid flag blocks the whole update from that source.
+flagd does not report itself as ready until every source has provided a valid configuration.
+Malformed JSON and invalid default variants are rejected in every mode.
+
 ## Targeting
 
 In addition to the _flags_ schema, there's a schema available specifically for flagd _targeting rules_ at [https://flagd.dev/schema/v0/targeting.json](https://flagd.dev/schema/v0/targeting.json).

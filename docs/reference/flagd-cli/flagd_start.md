@@ -43,6 +43,7 @@ flagd start [flags]
   -g, --sync-port int32                      Flag sync service port, serving gRPC, gRPC-Web and Connect (default 8015)
   -e, --sync-socket-path string              Flagd sync service socket path. With grpc the sync service will be available on this address.
   -f, --uri .yaml/.yml/.json                 Set a sync provider uri to read data from, this can be a filepath, URL (HTTP and gRPC), FeatureFlag custom resource, or GCS, Azure Blob or S3. When flag keys are duplicated across multiple providers the merge priority follows the index of the flag arguments, as such flags from the uri at index 0 take the lowest precedence, with duplicated keys being overwritten by those from the uri at index 1. Please note that if you are using filepath, flagd only supports files with .yaml/.yml/.json extension.
+      --validation-mode string               How to handle flag configurations which violate the JSON schema: OFF skips schema validation, WARN logs violations and applies the configuration anyway, FAIL rejects the update and keeps the last good configuration. With FAIL, flagd is not ready until every source has provided a valid configuration. (default "WARN")
 ```
 
 ### Options inherited from parent commands
