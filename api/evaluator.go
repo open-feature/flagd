@@ -28,8 +28,9 @@ import "context"
 // the flag's metadata, including the flag set metadata it inherits; it may be nil.
 //
 // No variant means no value: without an error, an empty variant tells the provider to return the caller's
-// default value, for example for a disabled flag or a flag without a default variant. The reason is free-form
-// and passed on as it is; the Reason* constants are the reasons flagd itself reports.
+// default value, for example for a disabled flag or a flag without a default variant. ReasonFallback says that
+// the flag has no variant to serve, and the provider reports it to the SDK as ReasonDefault; a reason is
+// otherwise free-form and passed on as it is.
 //
 // # Errors
 //

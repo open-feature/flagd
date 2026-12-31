@@ -26,7 +26,7 @@ var ErrChangeDetectionUnavailable = errors.New("change detection unavailable")
 // with its own flag store. The flagd provider's in-process resolver uses it as its default evaluator.
 //
 // The JSON evaluator's own resolve methods take an extra request ID, so it cannot satisfy the interface
-// itself; APIEvaluator is the thin adapter that pairs it with a store.
+// itself; APIEvaluator is the thin adapter that pairs it with a store and reports ReasonFallback.
 type APIEvaluator struct {
 	evaluator *JSON
 	store     *store.Store
@@ -136,35 +136,47 @@ func (a *APIEvaluator) FlagSetMetadata() map[string]any {
 func (a *APIEvaluator) ResolveBooleanValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (
 	bool, string, string, map[string]any, error,
 ) {
-	return a.evaluator.ResolveBooleanValue(ctx, "", flagKey, evaluationContext)
+	return withFallback(a.evaluator.ResolveBooleanValue(ctx, "", flagKey, evaluationContext))
 }
 
 // ResolveStringValue resolves a string flag.
 func (a *APIEvaluator) ResolveStringValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (
 	string, string, string, map[string]any, error,
 ) {
-	return a.evaluator.ResolveStringValue(ctx, "", flagKey, evaluationContext)
+	return withFallback(a.evaluator.ResolveStringValue(ctx, "", flagKey, evaluationContext))
 }
 
 // ResolveIntValue resolves an integer flag.
 func (a *APIEvaluator) ResolveIntValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (
 	int64, string, string, map[string]any, error,
 ) {
-	return a.evaluator.ResolveIntValue(ctx, "", flagKey, evaluationContext)
+	return withFallback(a.evaluator.ResolveIntValue(ctx, "", flagKey, evaluationContext))
 }
 
 // ResolveFloatValue resolves a float flag.
 func (a *APIEvaluator) ResolveFloatValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (
 	float64, string, string, map[string]any, error,
 ) {
-	return a.evaluator.ResolveFloatValue(ctx, "", flagKey, evaluationContext)
+	return withFallback(a.evaluator.ResolveFloatValue(ctx, "", flagKey, evaluationContext))
 }
 
 // ResolveObjectValue resolves an object flag.
 func (a *APIEvaluator) ResolveObjectValue(ctx context.Context, flagKey string, evaluationContext map[string]any) (
 	map[string]any, string, string, map[string]any, error,
 ) {
-	return a.evaluator.ResolveObjectValue(ctx, "", flagKey, evaluationContext)
+	return withFallback(a.evaluator.ResolveObjectValue(ctx, "", flagKey, evaluationContext))
+}
+
+// withFallback reports ReasonFallback for a flag without a variant to serve. The JSON evaluator reports DEFAULT
+// then, which cannot be told apart from a resolve rule that names DEFAULT itself, so that is mapped too. Other
+// reasons, such as DISABLED or a resolve rule's own, are passed on.
+func withFallback[T any](value T, variant, reason string, metadata map[string]any, err error) (
+	T, string, string, map[string]any, error,
+) {
+	if err == nil && variant == "" && reason == model.DefaultReason {
+		reason = flagdapi.ReasonFallback
+	}
+	return value, variant, reason, metadata, err
 }
 
 // flagID identifies a flag in the store: incremental updates can keep flags with the same key in different

@@ -117,13 +117,14 @@ func TestAPIEvaluatorResolves(t *testing.T) {
 
 	t.Run("no default variant", func(t *testing.T) {
 		_, variant, reason, _, err := e.ResolveBooleanValue(ctx, "no-default-flag", nil)
-		if err != nil || variant != "" || reason != flagdapi.ReasonDefault {
-			t.Fatalf("got %q, %q, %v, want no variant and reason %q", variant, reason, err, flagdapi.ReasonDefault)
+		if err != nil || variant != "" || reason != flagdapi.ReasonFallback {
+			t.Fatalf("got %q, %q, %v, want no variant and reason %q", variant, reason, err, flagdapi.ReasonFallback)
 		}
 	})
 }
 
-// The reason of a resolve rule is free-form: it never decides whether there is a value, the variant does.
+// The reason of a resolve rule never decides whether there is a value, the variant does. Without a variant, a rule's
+// own reason is kept; none, or DEFAULT, is reported as FALLBACK.
 func TestAPIEvaluatorResolveReasons(t *testing.T) {
 	tests := []struct {
 		name, rule             string
@@ -132,6 +133,8 @@ func TestAPIEvaluatorResolveReasons(t *testing.T) {
 		{"variant with DISABLED", `["on", "DISABLED"]`, "yes", "on", "DISABLED"},
 		{"variant with FALLBACK", `["on", "FALLBACK"]`, "yes", "on", "FALLBACK"},
 		{"no variant with a custom reason", `[null, "HOLDOUT"]`, "", "", "HOLDOUT"},
+		{"no variant without a reason", `[null]`, "", "", "FALLBACK"},
+		{"no variant with DEFAULT", `[null, "DEFAULT"]`, "", "", "FALLBACK"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

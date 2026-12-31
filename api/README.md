@@ -49,9 +49,10 @@ var _ flagdapi.Evaluator = (*MyEvaluator)(nil)
 ## Conventions
 
 - **No value:** without an error, an empty variant means no value, and the provider returns the caller's default value.
-  This is what a disabled flag (reason `DISABLED`) and a flag without a default variant (reason `DEFAULT`) return.
-- **Reasons:** the reason is free-form and passed on as it is.
-  The `Reason*` constants are the reasons flagd itself reports (`STATIC`, `DEFAULT`, `TARGETING_MATCH`, `SPLIT`, `DISABLED`, `UNKNOWN`, `ERROR`).
+  This is what a disabled flag (reason `DISABLED`) and a flag without a default variant (reason `FALLBACK`) return.
+- **Reasons:** `FALLBACK` says that the flag has no variant to serve; the provider reports it to the SDK as `DEFAULT`.
+  A reason is otherwise free-form and passed on as it is.
+  The `Reason*` constants are `STATIC`, `DEFAULT`, `TARGETING_MATCH`, `SPLIT`, `DISABLED`, `UNKNOWN`, `ERROR` and `FALLBACK`.
 - **Errors:** an evaluation error carries a flagd error code (`FLAG_NOT_FOUND`, `PARSE_ERROR`, `TYPE_MISMATCH`, `GENERAL`, ...).
   The code is the result of the error's `ErrorCode() string` method if it, or an error it wraps, has one; otherwise `err.Error()` is the code, as in `errors.New("FLAG_NOT_FOUND")`.
   `flagdapi.ErrorCode(err)` reads it. Unknown codes are reported as `GENERAL`.

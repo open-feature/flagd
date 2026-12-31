@@ -11,6 +11,9 @@ const (
 	ReasonDisabled       = "DISABLED"
 	ReasonUnknown        = "UNKNOWN"
 	ReasonError          = "ERROR"
+	// ReasonFallback says that the flag has no variant to serve; the provider reports it to the SDK as
+	// ReasonDefault.
+	ReasonFallback = "FALLBACK"
 )
 
 // Evaluation error codes, as defined by flagd.
