@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.16](https://github.com/open-feature/flagd/compare/flagd-proxy/v0.9.15...flagd-proxy/v0.9.16) (2026-12-31)
+
+
+### 🐛 Bug Fixes
+
+* **flagd-proxy:** recover from sync errors without a restart, and fix a crash ([#2031](https://github.com/open-feature/flagd/issues/2031)) ([7d243d3](https://github.com/open-feature/flagd/commit/7d243d32dd9233f037b63a75815a5aa325c0fee8))
+
 ## [0.9.15](https://github.com/open-feature/flagd/compare/flagd-proxy/v0.9.14...flagd-proxy/v0.9.15) (2026-12-24)
 
 
