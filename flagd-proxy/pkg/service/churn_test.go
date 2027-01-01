@@ -85,7 +85,8 @@ func startProxy(t *testing.T, ctx context.Context) string {
 	t.Helper()
 	port := freePort(t)
 	log := logger.NewLogger(nil, false)
-	s := NewServer(ctx, log, subscriptions.NewManager(ctx, log))
+	manager := subscriptions.NewManager(ctx, log, subscriptions.WithFileSources(true))
+	s := NewServer(ctx, log, manager)
 	s.config = service.Configuration{Port: port, ManagementPort: freePort(t), ReadinessProbe: func() bool { return true }}
 
 	serving := make(chan error, 1)

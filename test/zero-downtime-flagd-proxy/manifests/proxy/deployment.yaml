@@ -43,6 +43,8 @@ spec:
             - containerPort: 8015
           args:
             - start
+            # the zero-downtime client subscribes with a file: selector
+            - --allow-file-sources
       volumes:
         - name: config-volume
           configMap:
