@@ -2016,10 +2016,10 @@ func TestResolveMixedVariantTypesConsistency(t *testing.T) {
 		assert.EqualError(t, byKey["object-default-string-target"].Error, model.TypeMismatchErrorCode)
 
 		require.Contains(t, byKey, "null-default-string-target")
-		assert.Nil(t, byKey["null-default-string-target"].Value)
+		assert.NoError(t, byKey["null-default-string-target"].Error)
 		assert.Equal(t, "on", byKey["null-default-string-target"].Variant)
-		assert.Equal(t, model.ErrorReason, byKey["null-default-string-target"].Reason)
-		assert.EqualError(t, byKey["null-default-string-target"].Error, model.TypeMismatchErrorCode)
+		assert.Equal(t, model.TargetingMatchReason, byKey["null-default-string-target"].Reason)
+		assert.Equal(t, "hello", byKey["null-default-string-target"].Value)
 
 		require.Contains(t, byKey, "no-default-mixed")
 		assert.NoError(t, byKey["no-default-mixed"].Error)
@@ -2082,7 +2082,7 @@ func TestResolveMixedVariantTypesConsistency(t *testing.T) {
 		assert.Equal(t, model.DisabledReason, reason)
 	})
 
-	t.Run("null defaultVariant triggers TYPE_MISMATCH for typed and any resolution", func(t *testing.T) {
+	t.Run("null defaultVariant triggers TYPE_MISMATCH for typed resolution and succeeds for any resolution", func(t *testing.T) {
 		val, variant, reason, _, err := evaluator.ResolveStringValue(
 			context.Background(), "req-11", "null-default-string-target", nil,
 		)
@@ -2094,10 +2094,10 @@ func TestResolveMixedVariantTypesConsistency(t *testing.T) {
 		anyRes := evaluator.ResolveAsAnyValue(
 			context.Background(), "req-11b", "null-default-string-target", nil,
 		)
-		assert.Nil(t, anyRes.Value)
+		assert.NoError(t, anyRes.Error)
 		assert.Equal(t, "on", anyRes.Variant)
-		assert.Equal(t, model.ErrorReason, anyRes.Reason)
-		assert.EqualError(t, anyRes.Error, model.TypeMismatchErrorCode)
+		assert.Equal(t, model.TargetingMatchReason, anyRes.Reason)
+		assert.Equal(t, "hello", anyRes.Value)
 	})
 
 	t.Run("targeting returning null falls back to defaultVariant with type check", func(t *testing.T) {
