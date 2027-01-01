@@ -81,11 +81,13 @@ func newWatchedTarget(t *testing.T, ctx context.Context) *watchedTarget {
 	store := NewManager(ctx, logger.NewLogger(nil, false))
 	builder := &freshSyncBuilder{}
 	store.syncBuilder = builder
-	target := "ns/flags"
+	target := "core.openfeature.dev/ns/flags"
 
 	dataChan := make(chan isync.DataSync, 1)
 	errChan := make(chan error, 1)
-	store.RegisterSubscription(ctx, target, "first", dataChan, errChan)
+	if err := store.RegisterSubscription(ctx, target, "first", dataChan, errChan); err != nil {
+		t.Fatal(err)
+	}
 
 	// the watcher is running once it forwards data
 	first := builder.waitForSync(t, 1)
@@ -97,9 +99,12 @@ func newWatchedTarget(t *testing.T, ctx context.Context) *watchedTarget {
 
 // subscribeAgain registers a second subscription and returns its data channel, standing in
 // for the client reconnecting after its stream broke.
-func (w *watchedTarget) subscribeAgain(ctx context.Context) chan isync.DataSync {
+func (w *watchedTarget) subscribeAgain(t *testing.T, ctx context.Context) chan isync.DataSync {
+	t.Helper()
 	dataChan := make(chan isync.DataSync, 1)
-	w.store.RegisterSubscription(ctx, w.target, "second", dataChan, make(chan error, 1))
+	if err := w.store.RegisterSubscription(ctx, w.target, "second", dataChan, make(chan error, 1)); err != nil {
+		t.Fatal(err)
+	}
 	return dataChan
 }
 
@@ -120,7 +125,7 @@ func Test_RegisterSubscription_afterWatcherStopped(t *testing.T) {
 	}
 
 	// the client retries while the dead multiplexer is still in the map
-	secondData := w.subscribeAgain(ctx)
+	secondData := w.subscribeAgain(t, ctx)
 
 	// the resource now exists: a live watcher forwards this to its subscribers
 	second := w.builder.waitForSync(t, 2)
@@ -141,7 +146,7 @@ func Test_RegisterSubscription_afterKill(t *testing.T) {
 	w.store.multiplexers[w.target].kill()
 	w.store.mu.Unlock()
 
-	secondData := w.subscribeAgain(ctx)
+	secondData := w.subscribeAgain(t, ctx)
 
 	second := w.builder.waitForSync(t, 2)
 	second.dataSyncChanIn <- isync.DataSync{FlagData: "after the kill"}
@@ -157,12 +162,14 @@ func Test_multiplexerSubsGuardedConsistently(t *testing.T) {
 	syncStore := NewManager(ctx, logger.NewLogger(nil, false))
 	builder := &freshSyncBuilder{}
 	syncStore.syncBuilder = builder
-	target := "ns/flags"
+	target := "core.openfeature.dev/ns/flags"
 
 	// a long-lived subscriber keeps the multiplexer and its watcher alive
 	baseData := make(chan isync.DataSync, 1)
 	baseErr := make(chan error, 1)
-	syncStore.RegisterSubscription(ctx, target, "base", baseData, baseErr)
+	if err := syncStore.RegisterSubscription(ctx, target, "base", baseData, baseErr); err != nil {
+		t.Fatal(err)
+	}
 	syncSrc := builder.waitForSync(t, 1)
 
 	// keep broadcasting while subscribers come and go
@@ -180,7 +187,9 @@ func Test_multiplexerSubsGuardedConsistently(t *testing.T) {
 
 	for i := range 50 {
 		subCtx, subCancel := context.WithCancel(ctx)
-		syncStore.RegisterSubscription(subCtx, target, i, make(chan isync.DataSync, 1), make(chan error, 1))
+		if err := syncStore.RegisterSubscription(subCtx, target, i, make(chan isync.DataSync, 1), make(chan error, 1)); err != nil {
+			t.Fatal(err)
+		}
 		subCancel()
 	}
 
@@ -197,7 +206,7 @@ func Test_watchResource_doesNotDeleteReplacement(t *testing.T) {
 	syncStore := NewManager(ctx, logger.NewLogger(nil, false))
 	syncMock := newMockSync()
 	syncStore.syncBuilder = &syncBuilderMock{mock: syncMock}
-	target := "ns/flags"
+	target := "core.openfeature.dev/ns/flags"
 
 	stopping, _ := newSyncHandler()
 	replacement, _ := newSyncHandler()
@@ -258,11 +267,13 @@ func Test_watchResource_broadcastsErrorWhileResyncStalls(t *testing.T) {
 	}
 	defer close(stalled.release)
 	syncStore.syncBuilder = &syncBuilderMock{mock: stalled}
-	target := "ns/flags"
+	target := "core.openfeature.dev/ns/flags"
 
 	firstData := make(chan isync.DataSync, 1)
 	firstErr := make(chan error, 1)
-	syncStore.RegisterSubscription(ctx, target, "first", firstData, firstErr)
+	if err := syncStore.RegisterSubscription(ctx, target, "first", firstData, firstErr); err != nil {
+		t.Fatal(err)
+	}
 
 	stalled.dataSyncChanIn <- isync.DataSync{FlagData: "initial"}
 	select {
@@ -272,7 +283,9 @@ func Test_watchResource_broadcastsErrorWhileResyncStalls(t *testing.T) {
 	}
 
 	// a second subscriber triggers a ReSync that stalls, standing in for a stuck client
-	syncStore.RegisterSubscription(ctx, target, "second", make(chan isync.DataSync, 1), make(chan error, 1))
+	if err := syncStore.RegisterSubscription(ctx, target, "second", make(chan isync.DataSync, 1), make(chan error, 1)); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case <-stalled.entered:
 	case <-time.After(3 * time.Second):
@@ -360,11 +373,13 @@ func Test_RegisterSubscription_afterCleanupLoopCancelled(t *testing.T) {
 
 	store := NewManager(ctx, logger.NewLogger(nil, false))
 	store.syncBuilder = builder
-	target := "ns/flags"
+	target := "core.openfeature.dev/ns/flags"
 
 	subCtx, dropSubscriber := context.WithCancel(ctx)
 	dataChan := make(chan isync.DataSync, 1)
-	store.RegisterSubscription(subCtx, target, "first", dataChan, make(chan error, 1))
+	if err := store.RegisterSubscription(subCtx, target, "first", dataChan, make(chan error, 1)); err != nil {
+		t.Fatal(err)
+	}
 
 	first := builder.waitForSync(t, 1)
 	first.dataIn <- isync.DataSync{FlagData: "initial"}
@@ -385,7 +400,9 @@ func Test_RegisterSubscription_afterCleanupLoopCancelled(t *testing.T) {
 	// the gate keeps watchResource inside Sync, so the cancelled multiplexer is still mapped
 	requireStillMapped(t, store, target, sh)
 	secondData := make(chan isync.DataSync, 1)
-	store.RegisterSubscription(ctx, target, "second", secondData, make(chan error, 1))
+	if err := store.RegisterSubscription(ctx, target, "second", secondData, make(chan error, 1)); err != nil {
+		t.Fatal(err)
+	}
 
 	second := builder.waitForSync(t, 2)
 	second.dataIn <- isync.DataSync{FlagData: "after the cleanup loop ran"}
