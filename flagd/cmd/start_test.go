@@ -3,6 +3,7 @@ package cmd
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
@@ -143,4 +144,12 @@ func Test_getPort(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_validateStreamDeadline(t *testing.T) {
+	assert.NoError(t, validateStreamDeadline(0))
+	assert.NoError(t, validateStreamDeadline(30*time.Second))
+	err := validateStreamDeadline(-time.Second)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid stream-deadline value")
 }
