@@ -382,8 +382,10 @@ func resolve[T constraints](ctx context.Context, reqID string, key string, conte
 
 	// Validate the flag's defaultVariant type as well so typed Resolve<T> calls
 	// stay consistent with ResolveAllValues when variants have mixed types.
+	// Skip for untyped (any) resolution so a null defaultVariant does not fail
+	// a type assertion when targeting selects a non-null variant.
 	// Existence of defaultVariant in variants is enforced on SetState via validateDefaultVariants.
-	if defaultVariant != "" {
+	if _, isAny := any(new(T)).(*any); !isAny && defaultVariant != "" {
 		if defaultVal, hasDefault := variants[defaultVariant]; hasDefault {
 			if _, ok := defaultVal.(T); !ok {
 				return value, variant, model.ErrorReason, metadata, errors.New(model.TypeMismatchErrorCode)
