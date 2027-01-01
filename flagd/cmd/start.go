@@ -240,6 +240,11 @@ var startCmd = &cobra.Command{
 			log.Fatal(err)
 		}
 
+		streamDeadline := viper.GetDuration(streamDeadlineFlagName)
+		if err := validateStreamDeadline(streamDeadline); err != nil {
+			log.Fatal(err)
+		}
+
 		// Build Runtime -----------------------------------------------------------
 		rt, err := runtime.FromConfig(logger, Version, runtime.Config{
 			CORS:                   viper.GetStringSlice(corsFlagName),
@@ -261,7 +266,7 @@ var startCmd = &cobra.Command{
 			SyncServicePort:        syncPort,
 			SyncServiceHTTPEnabled: viper.GetBool(syncHTTPFlagName),
 			SyncServiceSocketPath:  viper.GetString(syncSocketPathFlagName),
-			StreamDeadline:         viper.GetDuration(streamDeadlineFlagName),
+			StreamDeadline:         streamDeadline,
 			DisableSyncMetadata:    viper.GetBool(disableSyncMetadata),
 			StrictNumericRange:     viper.GetBool(strictNumericRangeFlagName),
 			//nolint:staticcheck // SA1019 no-ops, read so FromConfig can warn when they are set
@@ -319,4 +324,14 @@ func getPort(flagName string) (uint16, error) {
 		return 0, fmt.Errorf("invalid port value for '%s': value out of range", flagName)
 	}
 	return p, nil
+}
+
+// validateStreamDeadline rejects a negative stream deadline. Zero disables
+// the deadline; a negative value would put every stream's deadline in the
+// past, so sync and event streams would fail immediately.
+func validateStreamDeadline(d time.Duration) error {
+	if d < 0 {
+		return fmt.Errorf("invalid stream-deadline value %s: must not be negative (0 means no deadline)", d)
+	}
+	return nil
 }
