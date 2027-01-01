@@ -4,10 +4,10 @@ description: flagd resolve custom operation
 
 # Resolve Operation
 
-!!! tip "Introduced in flagd v0.19.1"
+!!! tip "Introduced in flagd v0.20.0"
 
-    `resolve` was introduced in flagd v0.19.1 (see the [ADR](../../architecture-decisions/targeting-variant-metadata.md)).
-    Upgrade flagd and all in-process providers before using it in a configuration.
+    `resolve` was introduced in flagd v0.20.0 (see the [ADR](../../architecture-decisions/targeting-variant-metadata.md)).
+    Upgrade flagd and all in-process providers to the [supported versions](#supported-versions) before using it in a configuration.
 
 `resolve` ends a targeting rule with a variant, and optionally a custom reason and metadata for the branch that fired.
 
@@ -40,10 +40,6 @@ Like any other configuration that doesn't conform to the schema, flagd logs a wa
 Every argument may be computed with other operators, such as `var` or `cat`: the variant, the reason, and the metadata list, its pairs, their keys, and their values.
 
 When a computed argument is malformed, such as an object variant or a metadata number that is `NaN` or infinite, `resolve` returns null like the other custom operations, and the flag falls back to its default variant.
-
-Older flagd binaries do not know this operator.
-
-Upgrade flagd before a configuration starts using `resolve`.
 
 ```json
 {
@@ -106,3 +102,26 @@ The final branch selects `ga` with reason `FALLTHROUGH`.
 Each bucket reports which one fired.
 
 Wrapping a bucket's variant in `resolve` does not change which bucket a user lands in.
+
+## Supported versions
+
+Older versions don't support `resolve`, and fail to evaluate flags that use it.
+
+| Language | Package                                                  | Minimum version |
+| -------- | -------------------------------------------------------- | --------------- |
+| flagd    | `flagd`                                                  | v0.20.0         |
+| Go       | `github.com/open-feature/flagd/core`                     | v0.20.0         |
+| Go       | `github.com/open-feature/go-sdk-contrib/providers/flagd` | v0.8.2          |
+| Java     | `dev.openfeature.contrib.tools:flagd-core`               | 4.0.0           |
+| Java     | `dev.openfeature.contrib.providers:flagd`                | 0.15.1          |
+| JS       | `@openfeature/flagd-core`                                | 5.1.0           |
+| JS       | `@openfeature/flagd-provider`                            | 0.18.1          |
+| Python   | `openfeature-flagd-core`                                 | 2.1.0           |
+| Python   | `openfeature-provider-flagd`                             | 0.6.2           |
+| .NET     | `OpenFeature.Providers.Flagd.Core`                       | 2.1.0           |
+| .NET     | `OpenFeature.Providers.Flagd`                            | 0.8.3           |
+| Ruby     | `openfeature-flagd-provider`                             | 0.2.3           |
+| C++      | `cpp-sdk-contrib/providers/flagd`                        | unreleased      |
+| Rust     | `open-feature-flagd`                                     | planned         |
+
+Providers that only support RPC, such as PHP, Elixir, and Kotlin, get `resolve` from flagd, so flagd v0.20.0 is enough.
