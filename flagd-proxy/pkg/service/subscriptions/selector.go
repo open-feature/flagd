@@ -23,7 +23,7 @@ func validateSelector(selector string, allowFileSources bool) error {
 	switch {
 	case strings.HasPrefix(selector, crdSelectorPrefix):
 		parts := strings.Split(strings.TrimPrefix(selector, crdSelectorPrefix), "/")
-		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		if len(parts) != 2 || !validResourceSegment(parts[0]) || !validResourceSegment(parts[1]) {
 			return fmt.Errorf("%w %q: expected %s<namespace>/<name>", ErrInvalidSelector, selector, crdSelectorPrefix)
 		}
 		return nil
@@ -38,4 +38,10 @@ func validateSelector(selector string, allowFileSources bool) error {
 	default:
 		return fmt.Errorf("%w %q: expected %s<namespace>/<name>", ErrInvalidSelector, selector, crdSelectorPrefix)
 	}
+}
+
+// The selector has already been split on "/". Reject empty components and
+// the remaining path segments that the Kubernetes REST client refuses.
+func validResourceSegment(segment string) bool {
+	return segment != "" && segment != "." && segment != ".." && !strings.Contains(segment, "%")
 }

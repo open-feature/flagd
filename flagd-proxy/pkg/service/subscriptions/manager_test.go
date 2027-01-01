@@ -489,6 +489,25 @@ func Test_validateSelector(t *testing.T) {
 		"feature flag resource": {
 			selector: "core.openfeature.dev/ns/name",
 		},
+		"hyphenated namespace and dotted name": {
+			selector: "core.openfeature.dev/test-ns/flags.v1",
+		},
+		"dot namespace": {
+			selector: "core.openfeature.dev/./flags",
+			wantErr:  true,
+		},
+		"parent namespace": {
+			selector: "core.openfeature.dev/../flags",
+			wantErr:  true,
+		},
+		"parent resource name": {
+			selector: "core.openfeature.dev/ns/..",
+			wantErr:  true,
+		},
+		"percent in a resource name": {
+			selector: "core.openfeature.dev/ns/flags%20v1",
+			wantErr:  true,
+		},
 		"feature flag resource without a name": {
 			selector: "core.openfeature.dev/ns/",
 			wantErr:  true,

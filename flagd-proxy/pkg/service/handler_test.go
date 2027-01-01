@@ -35,7 +35,13 @@ func TestHandlersRejectInvalidSelectors(t *testing.T) {
 	streamCtx, cancelStream := context.WithCancel(context.Background())
 	cancelStream()
 
-	for _, selector := range []string{"file:/etc/passwd", "https://example.com/flags.json", "core.openfeature.dev/ns"} {
+	for _, selector := range []string{
+		"file:/etc/passwd",
+		"https://example.com/flags.json",
+		"core.openfeature.dev/ns",
+		"core.openfeature.dev/../flags",
+		"core.openfeature.dev/ns/..",
+	} {
 		calls := map[string]func() error{
 			"SyncFlags": func() error {
 				return h.SyncFlags(
