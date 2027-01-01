@@ -25,9 +25,10 @@ const (
 )
 
 type CollectorConfig struct {
-	Target         string
-	CertPath       string
-	KeyPath        string
+	Target   string
+	CertPath string
+	KeyPath  string
+	// Deprecated: no-op, the OTLP exporters read the certificates once at startup.
 	ReloadInterval time.Duration
 	CAPath         string
 }
@@ -74,6 +75,7 @@ func BuildTraceProvider(ctx context.Context, logger *logger.Logger, svc string, 
 		setEnvIfNotSet("OTEL_EXPORTER_OTLP_ENDPOINT", cfg.CollectorConfig.Target)
 		setEnvIfNotSet("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")
 	}
+	setTLSEnvIfNotSet(cfg.CollectorConfig)
 
 	// Use autoexport to handle OTEL environment variables
 	exporter, err := autoexport.NewSpanExporter(ctx)
@@ -133,6 +135,7 @@ func buildMetricReader(ctx context.Context, cfg Config) (metric.Reader, error) {
 		setEnvIfNotSet("OTEL_EXPORTER_OTLP_ENDPOINT", cfg.CollectorConfig.Target)
 		setEnvIfNotSet("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")
 	}
+	setTLSEnvIfNotSet(cfg.CollectorConfig)
 
 	// Use autoexport with Prometheus as fallback for backwards compatibility
 	return autoexport.NewMetricReader(
@@ -167,6 +170,19 @@ func buildResourceFor(ctx context.Context, serviceName string, serviceVersion st
 		return nil, fmt.Errorf("unable to create resource identifier: %w", err)
 	}
 	return r, nil
+}
+
+// setTLSEnvIfNotSet passes the configured certificate paths on to the OTLP exporters, which read them from the environment
+func setTLSEnvIfNotSet(cfg CollectorConfig) {
+	for key, path := range map[string]string{
+		"OTEL_EXPORTER_OTLP_CERTIFICATE":        cfg.CAPath,
+		"OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE": cfg.CertPath,
+		"OTEL_EXPORTER_OTLP_CLIENT_KEY":         cfg.KeyPath,
+	} {
+		if path != "" {
+			setEnvIfNotSet(key, path)
+		}
+	}
 }
 
 // setEnvIfNotSet sets an environment variable only if it's not already set

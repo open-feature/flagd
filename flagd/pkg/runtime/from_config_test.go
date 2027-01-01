@@ -14,18 +14,17 @@ import (
 //
 //nolint:staticcheck // SA1019 the no-op fields are what is under test
 func TestWarnOnNoOpConfig(t *testing.T) {
-	const snippet = "are no-ops"
-
 	tests := []struct {
 		name     string
 		config   Config
-		wantWarn bool
+		wantWarn string
 	}{
 		{
 			name: "defaults stay silent",
 			config: Config{
 				KeepAliveMinTime:             KeepAliveMinTimeDefault,
 				KeepAlivePermitWithoutStream: KeepAlivePermitWithoutStreamDefault,
+				OtelReloadInterval:           OtelReloadIntervalDefault,
 			},
 		},
 		{
@@ -33,16 +32,27 @@ func TestWarnOnNoOpConfig(t *testing.T) {
 			config: Config{
 				KeepAliveMinTime:             10 * time.Second,
 				KeepAlivePermitWithoutStream: KeepAlivePermitWithoutStreamDefault,
+				OtelReloadInterval:           OtelReloadIntervalDefault,
 			},
-			wantWarn: true,
+			wantWarn: "keep-alive-min-time",
 		},
 		{
 			name: "changed permit without stream warns",
 			config: Config{
 				KeepAliveMinTime:             KeepAliveMinTimeDefault,
 				KeepAlivePermitWithoutStream: false,
+				OtelReloadInterval:           OtelReloadIntervalDefault,
 			},
-			wantWarn: true,
+			wantWarn: "keep-alive-min-time",
+		},
+		{
+			name: "changed otel reload interval warns",
+			config: Config{
+				KeepAliveMinTime:             KeepAliveMinTimeDefault,
+				KeepAlivePermitWithoutStream: KeepAlivePermitWithoutStreamDefault,
+				OtelReloadInterval:           5 * time.Minute,
+			},
+			wantWarn: "otel-reload-interval",
 		},
 	}
 
@@ -52,8 +62,12 @@ func TestWarnOnNoOpConfig(t *testing.T) {
 
 			warnOnNoOpConfig(logger.NewLogger(zap.New(core), false), test.config)
 
-			warned := logs.FilterMessageSnippet(snippet).Len() > 0
-			assert.Equal(t, test.wantWarn, warned)
+			if test.wantWarn == "" {
+				assert.Zero(t, logs.Len())
+				return
+			}
+			assert.Equal(t, 1, logs.Len())
+			assert.Equal(t, 1, logs.FilterMessageSnippet(test.wantWarn).Len())
 		})
 	}
 }
