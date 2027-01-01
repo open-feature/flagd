@@ -1849,3 +1849,290 @@ func TestTargetingVariantBehavior(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveMixedVariantTypesConsistency(t *testing.T) {
+	// Reproduces mixed-type variant config from issue #1481 where defaultVariant is bool
+	// and a targeting branch evaluates to an int variant.
+	const mixedFlagConfig = `{
+		"flags": {
+			"is-enabled": {
+				"defaultVariant": "off",
+				"state": "ENABLED",
+				"targeting": {
+					"if": [
+						{ "<": [ { "%": [ { "var": "request_id" }, 1000 ] }, 100 ] },
+						"on",
+						"off"
+					]
+				},
+				"variants": {
+					"on": 1,
+					"off": false
+				}
+			},
+			"string-default-int-target": {
+				"defaultVariant": "def",
+				"state": "ENABLED",
+				"targeting": { "if": [ true, "num", "def" ] },
+				"variants": {
+					"def": "hello",
+					"num": 42
+				}
+			},
+			"object-default-string-target": {
+				"defaultVariant": "def",
+				"state": "ENABLED",
+				"targeting": { "if": [ true, "str", "def" ] },
+				"variants": {
+					"def": { "a": 1 },
+					"str": "plain"
+				}
+			},
+			"no-default-mixed": {
+				"state": "ENABLED",
+				"targeting": { "if": [ { "var": "use_str" }, "str", "num" ] },
+				"variants": {
+					"str": "hello",
+					"num": 7
+				}
+			},
+			"disabled-mixed": {
+				"defaultVariant": "off",
+				"state": "DISABLED",
+				"variants": {
+					"on": 1,
+					"off": false
+				}
+			},
+			"null-default-string-target": {
+				"defaultVariant": "off",
+				"state": "ENABLED",
+				"targeting": { "if": [ true, "on", "off" ] },
+				"variants": {
+					"on": "hello",
+					"off": null
+				}
+			},
+			"null-targeting-mixed": {
+				"defaultVariant": "off",
+				"state": "ENABLED",
+				"targeting": { "if": [ false, "on", null ] },
+				"variants": {
+					"on": 1,
+					"off": false
+				}
+			},
+			"numeric-int-default-float-target": {
+				"defaultVariant": "whole",
+				"state": "ENABLED",
+				"targeting": { "if": [ true, "frac", "whole" ] },
+				"variants": {
+					"whole": 1,
+					"frac": 1.5
+				}
+			}
+		}
+	}`
+
+	evaluator := flagdEvaluator.NewJSON(logger.NewLogger(nil, false), store.NewFlags())
+	require.NoError(t, evaluator.SetState(sync.DataSync{Source: "testSource", FlagData: mixedFlagConfig}))
+
+	t.Run("ResolveIntValue rejects int variant when defaultVariant is bool", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveIntValue(
+			context.Background(), "req-1", "is-enabled", map[string]any{"request_id": 50},
+		)
+		assert.Zero(t, val)
+		assert.Equal(t, "on", variant)
+		assert.Equal(t, model.ErrorReason, reason)
+		assert.EqualError(t, err, model.TypeMismatchErrorCode)
+	})
+
+	t.Run("ResolveFloatValue rejects numeric variant when defaultVariant is bool", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveFloatValue(
+			context.Background(), "req-2", "is-enabled", map[string]any{"request_id": 50},
+		)
+		assert.Zero(t, val)
+		assert.Equal(t, "on", variant)
+		assert.Equal(t, model.ErrorReason, reason)
+		assert.EqualError(t, err, model.TypeMismatchErrorCode)
+	})
+
+	t.Run("ResolveBooleanValue rejects int variant when defaultVariant is bool", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveBooleanValue(
+			context.Background(), "req-3", "is-enabled", map[string]any{"request_id": 50},
+		)
+		assert.False(t, val)
+		assert.Equal(t, "on", variant)
+		assert.Equal(t, model.ErrorReason, reason)
+		assert.EqualError(t, err, model.TypeMismatchErrorCode)
+	})
+
+	t.Run("ResolveBooleanValue succeeds when targeting selects bool defaultVariant", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveBooleanValue(
+			context.Background(), "req-4", "is-enabled", map[string]any{"request_id": 500},
+		)
+		assert.NoError(t, err)
+		assert.False(t, val)
+		assert.Equal(t, "off", variant)
+		assert.Equal(t, model.TargetingMatchReason, reason)
+	})
+
+	t.Run("ResolveAsAnyValue succeeds on mixed-type flag with non-null defaultVariant", func(t *testing.T) {
+		res := evaluator.ResolveAsAnyValue(
+			context.Background(), "req-4b", "is-enabled", map[string]any{"request_id": 50},
+		)
+		assert.NoError(t, res.Error)
+		assert.Equal(t, float64(1), res.Value)
+		assert.Equal(t, "on", res.Variant)
+		assert.Equal(t, model.TargetingMatchReason, res.Reason)
+	})
+
+	t.Run("ResolveAllValues matches Resolve<T> across mixed-type flags", func(t *testing.T) {
+		vals, _, err := evaluator.ResolveAllValues(
+			context.Background(), "req-5", map[string]any{"request_id": 50, "use_str": true},
+		)
+		require.NoError(t, err)
+		byKey := map[string]flagdEvaluator.AnyValue{}
+		for _, v := range vals {
+			byKey[v.FlagKey] = v
+		}
+
+		require.Contains(t, byKey, "is-enabled")
+		assert.Equal(t, false, byKey["is-enabled"].Value)
+		assert.Equal(t, "on", byKey["is-enabled"].Variant)
+		assert.Equal(t, model.ErrorReason, byKey["is-enabled"].Reason)
+		assert.EqualError(t, byKey["is-enabled"].Error, model.TypeMismatchErrorCode)
+
+		require.Contains(t, byKey, "string-default-int-target")
+		assert.Equal(t, "", byKey["string-default-int-target"].Value)
+		assert.Equal(t, "num", byKey["string-default-int-target"].Variant)
+		assert.Equal(t, model.ErrorReason, byKey["string-default-int-target"].Reason)
+		assert.EqualError(t, byKey["string-default-int-target"].Error, model.TypeMismatchErrorCode)
+
+		require.Contains(t, byKey, "object-default-string-target")
+		assert.Nil(t, byKey["object-default-string-target"].Value)
+		assert.Equal(t, "str", byKey["object-default-string-target"].Variant)
+		assert.Equal(t, model.ErrorReason, byKey["object-default-string-target"].Reason)
+		assert.EqualError(t, byKey["object-default-string-target"].Error, model.TypeMismatchErrorCode)
+
+		require.Contains(t, byKey, "null-default-string-target")
+		assert.NoError(t, byKey["null-default-string-target"].Error)
+		assert.Equal(t, "on", byKey["null-default-string-target"].Variant)
+		assert.Equal(t, model.TargetingMatchReason, byKey["null-default-string-target"].Reason)
+		assert.Equal(t, "hello", byKey["null-default-string-target"].Value)
+
+		require.Contains(t, byKey, "no-default-mixed")
+		assert.NoError(t, byKey["no-default-mixed"].Error)
+		assert.Equal(t, "hello", byKey["no-default-mixed"].Value)
+		assert.Equal(t, "str", byKey["no-default-mixed"].Variant)
+		assert.Equal(t, model.TargetingMatchReason, byKey["no-default-mixed"].Reason)
+
+		require.Contains(t, byKey, "disabled-mixed")
+		assert.NoError(t, byKey["disabled-mixed"].Error)
+		assert.Equal(t, model.DisabledReason, byKey["disabled-mixed"].Reason)
+	})
+
+	t.Run("ResolveIntValue rejects int variant when defaultVariant is string", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveIntValue(
+			context.Background(), "req-6", "string-default-int-target", nil,
+		)
+		assert.Zero(t, val)
+		assert.Equal(t, "num", variant)
+		assert.Equal(t, model.ErrorReason, reason)
+		assert.EqualError(t, err, model.TypeMismatchErrorCode)
+	})
+
+	t.Run("ResolveStringValue rejects string variant when defaultVariant is object", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveStringValue(
+			context.Background(), "req-7", "object-default-string-target", nil,
+		)
+		assert.Empty(t, val)
+		assert.Equal(t, "str", variant)
+		assert.Equal(t, model.ErrorReason, reason)
+		assert.EqualError(t, err, model.TypeMismatchErrorCode)
+	})
+
+	t.Run("ResolveObjectValue rejects string variant when defaultVariant is object", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveObjectValue(
+			context.Background(), "req-8", "object-default-string-target", nil,
+		)
+		assert.Nil(t, val)
+		assert.Equal(t, "str", variant)
+		assert.Equal(t, model.ErrorReason, reason)
+		assert.EqualError(t, err, model.TypeMismatchErrorCode)
+	})
+
+	t.Run("omitted defaultVariant still resolves matching evaluated variant type", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveStringValue(
+			context.Background(), "req-9", "no-default-mixed", map[string]any{"use_str": true},
+		)
+		assert.NoError(t, err)
+		assert.Equal(t, "hello", val)
+		assert.Equal(t, "str", variant)
+		assert.Equal(t, model.TargetingMatchReason, reason)
+	})
+
+	t.Run("disabled flag returns DISABLED without type mismatch", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveIntValue(
+			context.Background(), "req-10", "disabled-mixed", nil,
+		)
+		assert.NoError(t, err)
+		assert.Zero(t, val)
+		assert.Empty(t, variant)
+		assert.Equal(t, model.DisabledReason, reason)
+	})
+
+	t.Run("null defaultVariant triggers TYPE_MISMATCH for typed resolution and succeeds for any resolution", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveStringValue(
+			context.Background(), "req-11", "null-default-string-target", nil,
+		)
+		assert.Empty(t, val)
+		assert.Equal(t, "on", variant)
+		assert.Equal(t, model.ErrorReason, reason)
+		assert.EqualError(t, err, model.TypeMismatchErrorCode)
+
+		anyRes := evaluator.ResolveAsAnyValue(
+			context.Background(), "req-11b", "null-default-string-target", nil,
+		)
+		assert.NoError(t, anyRes.Error)
+		assert.Equal(t, "on", anyRes.Variant)
+		assert.Equal(t, model.TargetingMatchReason, anyRes.Reason)
+		assert.Equal(t, "hello", anyRes.Value)
+	})
+
+	t.Run("targeting returning null falls back to defaultVariant with type check", func(t *testing.T) {
+		val, variant, reason, _, err := evaluator.ResolveBooleanValue(
+			context.Background(), "req-12", "null-targeting-mixed", nil,
+		)
+		assert.NoError(t, err)
+		assert.False(t, val)
+		assert.Equal(t, "off", variant)
+		assert.Equal(t, model.DefaultReason, reason)
+
+		intVal, intVariant, intReason, _, intErr := evaluator.ResolveIntValue(
+			context.Background(), "req-12b", "null-targeting-mixed", nil,
+		)
+		assert.Zero(t, intVal)
+		assert.Equal(t, "off", intVariant)
+		assert.Equal(t, model.ErrorReason, intReason)
+		assert.EqualError(t, intErr, model.TypeMismatchErrorCode)
+	})
+
+	t.Run("mixed int and float variants allow float resolution and reject non-int in ResolveIntValue", func(t *testing.T) {
+		fVal, fVariant, fReason, _, fErr := evaluator.ResolveFloatValue(
+			context.Background(), "req-13", "numeric-int-default-float-target", nil,
+		)
+		assert.NoError(t, fErr)
+		assert.Equal(t, 1.5, fVal)
+		assert.Equal(t, "frac", fVariant)
+		assert.Equal(t, model.TargetingMatchReason, fReason)
+
+		iVal, iVariant, iReason, _, iErr := evaluator.ResolveIntValue(
+			context.Background(), "req-13b", "numeric-int-default-float-target", nil,
+		)
+		assert.Zero(t, iVal)
+		assert.Equal(t, "frac", iVariant)
+		assert.Equal(t, model.ErrorReason, iReason)
+		assert.EqualError(t, iErr, model.TypeMismatchErrorCode)
+	})
+}
