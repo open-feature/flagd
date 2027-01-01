@@ -6,7 +6,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/open-feature/flagd/core/pkg/fips"
 	"github.com/open-feature/flagd/core/pkg/logger"
@@ -102,8 +101,8 @@ func init() {
 	flags.StringP(otelCertPathFlagName, "D", "", "tls certificate path to use with OpenTelemetry collector")
 	flags.StringP(otelKeyPathFlagName, "K", "", "tls key path to use with OpenTelemetry collector")
 	flags.StringP(otelCAPathFlagName, "A", "", "tls certificate authority path to use with OpenTelemetry collector")
-	flags.DurationP(otelReloadIntervalFlagName, "I", time.Hour, "how long between reloading the otel tls certificate "+
-		"from disk")
+	flags.DurationP(otelReloadIntervalFlagName, "I", runtime.OtelReloadIntervalDefault, "Deprecated: no-op, accepted for "+
+		"compatibility. The OpenTelemetry exporters read the tls certificates once at startup.")
 	flags.StringToStringP(contextValueFlagName, "X", map[string]string{}, "add arbitrary key value pairs "+
 		"to the flag evaluation context")
 	flags.StringToStringP(headerToContextKeyFlagName, "H", map[string]string{}, "add key-value pairs to map "+
@@ -128,6 +127,7 @@ func bindFlags(flags *pflag.FlagSet) {
 	_ = viper.BindPFlag(otelCertPathFlagName, flags.Lookup(otelCertPathFlagName))
 	_ = viper.BindPFlag(otelKeyPathFlagName, flags.Lookup(otelKeyPathFlagName))
 	_ = viper.BindPFlag(otelCAPathFlagName, flags.Lookup(otelCAPathFlagName))
+	_ = viper.BindPFlag(otelReloadIntervalFlagName, flags.Lookup(otelReloadIntervalFlagName))
 	_ = viper.BindPFlag(portFlagName, flags.Lookup(portFlagName))
 	_ = viper.BindPFlag(serverCertPathFlagName, flags.Lookup(serverCertPathFlagName))
 	_ = viper.BindPFlag(serverKeyPathFlagName, flags.Lookup(serverKeyPathFlagName))
@@ -252,7 +252,6 @@ var startCmd = &cobra.Command{
 			OtelCollectorURI:       viper.GetString(otelCollectorURI),
 			OtelCertPath:           viper.GetString(otelCertPathFlagName),
 			OtelKeyPath:            viper.GetString(otelKeyPathFlagName),
-			OtelReloadInterval:     viper.GetDuration(otelReloadIntervalFlagName),
 			OtelCAPath:             viper.GetString(otelCAPathFlagName),
 			ServiceCertPath:        viper.GetString(serverCertPathFlagName),
 			ServiceKeyPath:         viper.GetString(serverKeyPathFlagName),
@@ -268,11 +267,13 @@ var startCmd = &cobra.Command{
 			KeepAliveMinTime: viper.GetDuration(keepAliveMinTimeFlagName),
 			//nolint:staticcheck // SA1019 see above
 			KeepAlivePermitWithoutStream: viper.GetBool(keepAlivePermitWithoutStreamFlagName),
-			SyncProviders:                syncProviders,
-			ContextValues:                contextValuesToMap,
-			HeaderToContextKeyMappings:   headerToContextKeyMappings,
-			MaxRequestBodyBytes:          maxRequestBodyBytes,
-			MaxRequestHeaderBytes:        maxRequestHeaderBytes,
+			//nolint:staticcheck // SA1019 see above
+			OtelReloadInterval:         viper.GetDuration(otelReloadIntervalFlagName),
+			SyncProviders:              syncProviders,
+			ContextValues:              contextValuesToMap,
+			HeaderToContextKeyMappings: headerToContextKeyMappings,
+			MaxRequestBodyBytes:        maxRequestBodyBytes,
+			MaxRequestHeaderBytes:      maxRequestHeaderBytes,
 		})
 		if err != nil {
 			rtLogger.Fatal(err.Error())

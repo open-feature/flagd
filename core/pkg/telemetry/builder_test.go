@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -101,6 +102,51 @@ func TestBuildSpanProcessor(t *testing.T) {
 		}
 
 		require.Nilf(t, err, "test %s expected no error, but got: %v", test.name, err)
+	}
+}
+
+func TestCollectorTLSPathsArePassedToExporters(t *testing.T) {
+	const (
+		caEnv   = "OTEL_EXPORTER_OTLP_CERTIFICATE"
+		certEnv = "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE"
+		keyEnv  = "OTEL_EXPORTER_OTLP_CLIENT_KEY"
+	)
+	cfg := Config{
+		MetricsExporter: metricsExporterOtel,
+		CollectorConfig: CollectorConfig{
+			Target:   "https://localhost:8080",
+			CAPath:   "ca.pem",
+			CertPath: "cert.pem",
+			KeyPath:  "key.pem",
+		},
+	}
+	builders := map[string]func(t *testing.T) error{
+		"traces": func(t *testing.T) error {
+			return BuildTraceProvider(t.Context(), logger.NewLogger(nil, false), "svc", "0.0.1", cfg)
+		},
+		"metrics": func(t *testing.T) error {
+			_, err := buildMetricReader(t.Context(), cfg)
+			return err
+		},
+	}
+
+	for name, build := range builders {
+		t.Run(name, func(t *testing.T) {
+			// an already set variable wins over the configuration
+			t.Setenv(caEnv, "env-ca.pem")
+			t.Setenv(certEnv, "")
+			t.Setenv(keyEnv, "")
+
+			require.NoError(t, build(t))
+
+			require.Equal(t, "env-ca.pem", os.Getenv(caEnv))
+			require.Equal(t, "cert.pem", os.Getenv(certEnv))
+			require.Equal(t, "key.pem", os.Getenv(keyEnv))
+
+			t.Setenv(caEnv, "")
+			require.NoError(t, build(t))
+			require.Equal(t, "ca.pem", os.Getenv(caEnv))
+		})
 	}
 }
 

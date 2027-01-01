@@ -35,7 +35,6 @@ type Config struct {
 	OtelCertPath           string
 	OtelKeyPath            string
 	OtelCAPath             string
-	OtelReloadInterval     time.Duration
 	ServiceCertPath        string
 	ServiceKeyPath         string
 	ServicePort            uint16
@@ -51,6 +50,8 @@ type Config struct {
 	KeepAliveMinTime time.Duration
 	// Deprecated: no-op, see KeepAliveMinTime.
 	KeepAlivePermitWithoutStream bool
+	// Deprecated: no-op, the OTLP exporters read the certificates once at startup. See warnOnNoOpConfig.
+	OtelReloadInterval time.Duration
 
 	SyncProviders []sync.SourceConfig
 	CORS          []string
@@ -67,6 +68,9 @@ const (
 	KeepAlivePermitWithoutStreamDefault = true
 )
 
+// OtelReloadIntervalDefault is the default of the no-op otel-reload-interval, kept so an unchanged config stays silent.
+const OtelReloadIntervalDefault = time.Hour
+
 // warnOnNoOpConfig reports settings that are still accepted but no longer do anything.
 func warnOnNoOpConfig(logger *logger.Logger, config Config) {
 	//nolint:staticcheck // SA1019 reading the no-op fields is the point
@@ -75,6 +79,11 @@ func warnOnNoOpConfig(logger *logger.Logger, config Config) {
 		logger.Warn("keep-alive-min-time and keep-alive-permit-without-stream are no-ops and will be " +
 			"removed in a later version. The flag sync server is served by connect over net/http, which " +
 			"imposes no minimum keepalive ping interval and always permits pings without an active stream.")
+	}
+	//nolint:staticcheck // SA1019 see above
+	if config.OtelReloadInterval != OtelReloadIntervalDefault {
+		logger.Warn("otel-reload-interval is deprecated, has no effect and will be removed in a later version. " +
+			"The OpenTelemetry exporters read the TLS certificates once at startup.")
 	}
 }
 
@@ -86,11 +95,10 @@ func FromConfig(logger *logger.Logger, version string, config Config) (*Runtime,
 	telCfg := telemetry.Config{
 		MetricsExporter: config.MetricExporter,
 		CollectorConfig: telemetry.CollectorConfig{
-			Target:         config.OtelCollectorURI,
-			CertPath:       config.OtelCertPath,
-			KeyPath:        config.OtelKeyPath,
-			CAPath:         config.OtelCAPath,
-			ReloadInterval: config.OtelReloadInterval,
+			Target:   config.OtelCollectorURI,
+			CertPath: config.OtelCertPath,
+			KeyPath:  config.OtelKeyPath,
+			CAPath:   config.OtelCAPath,
 		},
 	}
 

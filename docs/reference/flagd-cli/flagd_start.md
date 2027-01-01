@@ -31,7 +31,7 @@ flagd start [flags]
   -D, --otel-cert-path string                tls certificate path to use with OpenTelemetry collector
   -o, --otel-collector-uri string            Set the grpc URI of the OpenTelemetry collector for flagd runtime. If unset, the collector setup will be ignored and traces will not be exported.
   -K, --otel-key-path string                 tls key path to use with OpenTelemetry collector
-  -I, --otel-reload-interval duration        how long between reloading the otel tls certificate from disk (default 1h0m0s)
+  -I, --otel-reload-interval duration        Deprecated: no-op, accepted for compatibility. The OpenTelemetry exporters read the tls certificates once at startup. (default 1h0m0s)
   -p, --port int32                           Port to listen on (default 8013)
   -c, --server-cert-path string              Server side tls certificate path
   -k, --server-key-path string               Server side tls key path
